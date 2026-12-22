@@ -65,28 +65,60 @@ func TestDetachedTask(t *testing.T) {
 	}
 }
 
-// Under systemd the daemon gets its own unit with the settings of this run, but never a key:
-// the unit is a file.
-func TestStartUnit(t *testing.T) {
+// fakeSystemd stands for systemd-run: a scope keeps the environment and folder of the caller,
+// a service gets neither.
+const fakeSystemd = `#!/bin/sh
+echo "$@" >> "$0.args"
+case "$*" in *--scope*) ;; *) cd / && exec /usr/bin/env -i /bin/sh -c 'exit 0' ;; esac
+while [ "$1" != "--" ]; do shift; done
+shift
+exec "$@"
+`
+
+// Under systemd the daemon gets a unit of its own, or it ends with the unit of the caller. It
+// still sees what the caller sees, here a config in the current folder and a key.
+func TestDaemonUnit(t *testing.T) {
 	dir := t.TempDir()
-	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + dir + "/args\n"
-	if err := os.WriteFile(filepath.Join(dir, "systemd-run"), []byte(script), 0o700); err != nil {
+	run := filepath.Join(dir, "systemd-run")
+	if err := os.WriteFile(run, []byte(fakeSystemd), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	t.Setenv("PATH", dir)
+	t.Setenv("HANSEI_SOCKET", filepath.Join(dir, "s"))
+	t.Setenv("HANSEI_DATA", dir)
+	t.Setenv("HANSEI_CONFIG", "config.yaml")
+	t.Setenv("HANSEI_KEY_CLAUDE", "geheim")
+	if err := config.New("config.yaml", testvault.New(t).Vault).Save(); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureDaemon(); err != nil {
+		t.Fatal(err)
+	}
+
+	raw, err := os.ReadFile(run + ".args")
+	if err != nil {
+		t.Fatal("no unit of its own")
+	}
+	if strings.Contains(string(raw), "geheim") {
+		t.Errorf("a key on the command line: %s", raw)
+	}
+}
+
+// Without a systemd that answers, the daemon starts all the same.
+func TestDaemonNoSystemd(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "systemd-run"), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	t.Setenv("HANSEI_CONFIG", "/x y/c.yaml")
-	if !startUnit("/bin/hansei") {
-		t.Fatal("not started")
+	t.Setenv("HANSEI_SOCKET", filepath.Join(dir, "s"))
+	t.Setenv("HANSEI_DATA", dir)
+	t.Setenv("HANSEI_CONFIG", filepath.Join(dir, "config.yaml"))
+	if err := config.New(filepath.Join(dir, "config.yaml"), testvault.New(t).Vault).Save(); err != nil {
+		t.Fatal(err)
 	}
-	raw, _ := os.ReadFile(filepath.Join(dir, "args"))
-	for _, want := range []string{"--user\n", "--setenv=HANSEI_CONFIG=/x y/c.yaml\n", "--\n/bin/hansei\ndaemon\n"} {
-		if !strings.Contains(string(raw), want) {
-			t.Errorf("%q missing in\n%s", want, raw)
-		}
-	}
-
-	t.Setenv("HANSEI_KEY_CLAUDE", "geheim")
-	if startUnit("/bin/hansei") {
-		t.Error("a key went into the unit")
+	if err := ensureDaemon(); err != nil {
+		t.Fatal(err)
 	}
 }
