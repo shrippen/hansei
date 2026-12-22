@@ -62,3 +62,29 @@ func TestBackgroundErrorsAreShown(t *testing.T) {
 		t.Errorf("lost daemon: %q", m.err)
 	}
 }
+
+// A long error must not push the diff out of a small window or crash the terminal.
+func TestLongErrorFitsSmallWindow(t *testing.T) {
+	svc, err := service.Open(testvault.New(t), service.Options{DataDir: t.TempDir(), Lang: "de"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+	if _, err := svc.FromFinding("codename", ""); err != nil {
+		t.Fatal(err)
+	}
+	m := New(svc, "de", "kante")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	run(m, tea.Batch(m.loadStatus(), m.loadBatches()))
+	m.screen = scrReview
+	run(m, m.pickBatch())
+	m.batch.Error = strings.Repeat("Serverantwort ", 150)
+
+	if out := render(t, m, "long-error"); !strings.Contains(out, "Nebelhorn") {
+		t.Errorf("no diff below the error:\n%s", out)
+	}
+	for h := 1; h <= 24; h++ {
+		m.Update(tea.WindowSizeMsg{Width: 80, Height: h})
+		m.View()
+	}
+}

@@ -445,6 +445,14 @@ Kirigami.Page {
                 Timer { id: noticeTimer; interval: 8000; onTriggered: notice.text = "" }
             }
 
+            FailureMessage {
+                source: page.store
+                here: !page.batch || page.batch.error !== page.store.failure   // the message below says it
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.largeSpacing
+                Layout.bottomMargin: 0
+            }
+
             // A failed run or a batch that was not saved stays visible while you review.
             Kirigami.InlineMessage {
                 KanteMessageSkin { message: parent }
