@@ -91,7 +91,8 @@ type Checks struct {
 
 // Andon is the dashboard that compares the notes with the compose files; its token is in the keyring.
 type Andon struct {
-	URL string `yaml:"url,omitempty" json:"url,omitempty"` // e.g. "https://andon.lan"; empty: not used
+	URL      string `yaml:"url,omitempty" json:"url,omitempty"`           // e.g. "https://andon.lan"; empty: not used
+	Template string `yaml:"template,omitempty" json:"template,omitempty"` // note that shows how a new service note looks, e.g. "IT/Vorlagen/Dienst.md"
 }
 
 // Config is the whole settings file.

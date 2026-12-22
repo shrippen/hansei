@@ -233,6 +233,11 @@ func (s *Service) fromAndon(rule, provider string) (BatchSummary, error) {
 		return BatchSummary{}, fmt.Errorf("no findings for %s", rule)
 	}
 
+	pattern, err := s.andonPattern(rule, prov)
+	if err != nil {
+		return BatchSummary{}, err
+	}
+
 	var list strings.Builder
 	var claims, scope []string
 	for _, f := range found {
@@ -243,8 +248,31 @@ func (s *Service) fromAndon(rule, provider string) (BatchSummary, error) {
 		}
 	}
 	slices.Sort(scope)
-	return s.task(TaskInput{Instruction: task + "\n" + list.String(), Scope: scope, Provider: provider},
+	return s.task(TaskInput{Instruction: task + "\n" + list.String() + pattern, Scope: scope, Provider: provider},
 		batch.Batch{Source: batch.SourceAI, Rule: rule, Topic: i18n.T(s.lang, "rule."+rule), Claims: claims})
+}
+
+// andonPattern says what a new note looks like: the template from the settings or, without
+// one, a note that exists. Only services without a note need it.
+func (s *Service) andonPattern(rule string, prov llm.Provider) (string, error) {
+	if rule != andon.Missing {
+		return "", nil
+	}
+	s.cfgMu.Lock()
+	tpl := s.cfg.Andon.Template
+	s.cfgMu.Unlock()
+	if tpl == "" {
+		return "\n" + i18n.T(s.lang, "andonNoTemplate"), nil
+	}
+
+	text, exists, err := s.vault.Read(tpl)
+	if err != nil || !exists {
+		return "", errors.New(i18n.T(s.lang, "andonTemplateGone", tpl))
+	}
+	if s.vault.LocalOnly(tpl) && !prov.Local() {
+		return "", errors.New(i18n.T(s.lang, "andonTemplateLocal", tpl))
+	}
+	return "\n" + i18n.T(s.lang, "andonTemplate", tpl, text), nil
 }
 
 // unclaimed returns Andon's findings of a rule that no open batch works on. Notes for local

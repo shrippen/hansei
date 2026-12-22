@@ -75,7 +75,7 @@ Schnittstelle (Einzelheiten in `andon/ROADMAP.md`, Phase 15):
   die Webhook-Adresse senden (`claimed` aus den offenen Batches mit andon-Befunden); war andon nicht
   erreichbar, beim nächsten Anlass erneut. Webhook-Adresse im Schlüsselbund (`hansei key set andon-webhook`). Ersetzt die
   Statusnotiz (`status_note` ist entfernt)
-- [ ] **Neue Dienste:** Batch „Notiz für Stack X anlegen“ nach dem Dienstnotiz-Template, Frontmatter aus der
+- [x] **Neue Dienste** (Abnahme am echten andon offen)**:** Batch „Notiz für Stack X anlegen“ nach dem Dienstnotiz-Template, Frontmatter aus der
   Compose-Datei vorbefüllt, Fallen/Restore als Rückfrage an mich statt geraten
 - [ ] Demo: Befunde aus einer `demo://`-Quelle mit Studio-Weber-Daten (nur `-tags demo`); passend zur Welt: Stacks unter `code.gitea.stacks`, `Compose` in den `it_docs`-Notizen, Stand unter `code.hansei`
 

@@ -59,11 +59,16 @@ compose files (service without a note, dead compose link, …) and turns it into
 
 ```yaml
 andon:
-  url: https://andon.example   # ~/.config/hansei/config.yaml, then restart the daemon
+  url: https://andon.example         # ~/.config/hansei/config.yaml, then restart the daemon
+  template: IT/Vorlagen/Dienst.md    # optional: the pattern for new service notes
 ```
 
 `hansei key set andon` stores a read token of andon in the keyring. Hansei asks at most every ten minutes, or when
 you press *Check again*; notes in blocked folders stay out even if andon names them.
+
+For a service without a note, the batch proposes a new one: filled in from the compose file, after the template or,
+without one, after an existing service note. What the compose file does not say (pitfalls, backup, restore) comes as a
+question.
 
 `hansei key set andon-webhook` stores the webhook address of andon's Hansei connection (it holds a secret, so it is
 not in the config). Hansei then sends how many batches wait and are done, the share of notes that follow the rules,
