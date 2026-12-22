@@ -89,8 +89,12 @@ func Revise(ctx context.Context, env Env, b *batch.Batch, feedback batch.Message
 	var state strings.Builder
 	for _, f := range b.Files {
 		r.read[f.Path], r.exists[f.Path] = f.Base, f.Exists
+		if r.external(f.Path) {
+			fmt.Fprintf(&state, "<file path=%q status=%q>only for local models; leave it</file>\n", f.Path, f.Status)
+			continue
+		}
 		tag, content := "proposed_content", f.Latest().Content
-		if f.Status == batch.FileApplied && !r.external(f.Path) {
+		if f.Status == batch.FileApplied {
 			// Already in the vault: what comes now builds on the note as it is.
 			current, exists, err := env.Vault.Read(f.Path)
 			if err != nil {

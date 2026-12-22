@@ -22,6 +22,10 @@ func (m *Model) onJournalKey(key string) tea.Cmd {
 			return nil
 		}
 		e := m.journal[m.ji]
+		if e.Covered {
+			m.setToast(m.t("undoLater"))
+			return nil
+		}
 		return func() tea.Msg {
 			if _, err := m.api.UndoFile(e.Batch, e.Path); err != nil {
 				return errMsg{err}

@@ -109,8 +109,9 @@ func TestRejectAnswer(t *testing.T) {
 	}
 }
 
-// Your own edit between the two writes survives the undo.
-func TestUndoStopsAtOwnEdit(t *testing.T) {
+// Each undo takes back one write. The addition is open again, and your own edit between the
+// two writes survives.
+func TestUndoStepByStep(t *testing.T) {
 	s, id, full := openAnswered(t)
 	mine := firstText + "\n## Restore\nMeins.\n"
 	if err := os.WriteFile(full, []byte(mine), 0o600); err != nil {
@@ -119,11 +120,53 @@ func TestUndoStopsAtOwnEdit(t *testing.T) {
 	if _, err := s.DecideFile(id, newNote, "accepted"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.UndoFile(id, newNote); err == nil {
+	if list, _ := s.Journal(0); len(list) != 2 || list[0].Covered || !list[1].Covered {
+		t.Errorf("only the last write can be undone: %+v", list)
+	}
+	if _, err := s.UndoFile(id, newNote); err != nil {
+		t.Fatal(err)
+	}
+	if f, b := status(t, s, id); f != batch.FileOpen || b != batch.StatusReview {
+		t.Errorf("file %s, batch %s", f, b)
+	}
+	if _, err := s.UndoBatch(id); err == nil {
 		t.Error("undone although you changed the note in between")
 	}
 	if got, _ := os.ReadFile(full); string(got) != mine {
 		t.Errorf("note %q", got)
+	}
+}
+
+// Opening the addition again does not forget the first write.
+func TestReopenKeepsFirstWrite(t *testing.T) {
+	s, id, full := openAnswered(t)
+	if _, err := s.Reopen(id, newNote); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DecideFile(id, newNote, "rejected"); err != nil {
+		t.Fatal(err)
+	}
+	if f, _ := status(t, s, id); f != batch.FileApplied {
+		t.Errorf("file %s, but the note is in the vault", f)
+	}
+	if _, err := s.UndoBatch(id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(full); !os.IsNotExist(err) {
+		t.Errorf("not undone: %v", err)
+	}
+
+	// A file of an older version kept the entry of its undone write.
+	b, _ := s.store.Get(id)
+	b.Files[0].Journal = s.journal.List(0)[0].ID
+	if _, err := s.Reopen(id, newNote); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DecideFile(id, newNote, "rejected"); err != nil {
+		t.Fatal(err)
+	}
+	if f, _ := status(t, s, id); f != batch.FileSkipped {
+		t.Errorf("file %s, but nothing is written", f)
 	}
 }
 

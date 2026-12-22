@@ -167,6 +167,7 @@ var texts = map[string][2]string{
 	"costPeak":     {"je Tag, höchstens %s", "per day, %s at most"},
 	"limitReached": {"Grenze erreicht", "limit reached"},
 	"monthLimit":   {"KI höchstens %g je Monat und Währung", "AI at most %g per month and currency"},
+	"undoLater":    {"Erst den späteren Schreibvorgang derselben Notiz zurücknehmen", "Undo the later write to the same note first"},
 	"noMonthLimit": {"KI ohne Monatsgrenze", "AI without a monthly limit"},
 	"prompt.limit": {"Monatsgrenze für KI-Kosten (0: keine)", "Monthly limit for AI costs (0: none)"},
 }

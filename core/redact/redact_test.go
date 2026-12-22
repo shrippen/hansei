@@ -114,12 +114,15 @@ func TestSettingKeysAreNotSecrets(t *testing.T) {
 
 // A template's placeholder is no secret; the AI has to see it to replace it.
 func TestTemplatePlaceholder(t *testing.T) {
-	for _, text := range []string{"Token: {{token}}", "| Passwort | {{passwort}} |"} {
+	for _, text := range []string{"Token: {{token}}", "| Passwort | {{passwort}} |", "Token: {{ date:YYYY-MM }}"} {
 		if m := Find(text); len(m) != 0 {
 			t.Errorf("%s: %v", text, m)
 		}
 	}
-	if len(Find("Token: {{a}}geheim123")) == 0 {
-		t.Error("a secret behind a placeholder is missed")
+	for _, text := range []string{"Token: {{a}}geheim123", "password: {{ db_pass|default('hunter22') }}", "token: {{ 'hunter22' }}",
+		"token: {{hunter22}}", "postgres://u:{{x|d('hunter22')}}@h/db"} {
+		if len(Find(text)) == 0 {
+			t.Errorf("%s: the secret is missed", text)
+		}
 	}
 }

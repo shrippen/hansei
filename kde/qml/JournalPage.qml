@@ -188,7 +188,7 @@ Kirigami.ScrollablePage {
                                 KanteChip { visible: entry.modelData.new; text: i18n("new"); chipColor: KanteStyle.infoColor; interactive: false }
                                 KanteChip { visible: entry.modelData.undone; text: i18n("reverted"); chipColor: KanteStyle.mutedTextColor; interactive: false }
                                 KanteButton {
-                                    visible: !entry.modelData.undone
+                                    visible: !entry.modelData.undone && !entry.modelData.covered
                                     text: i18n("Undo")
                                     icon.name: "edit-undo"
                                     onClicked: page.store.call("undoFile", { id: entry.modelData.batch, path: entry.modelData.path }, () => page.load())

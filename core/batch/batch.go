@@ -117,19 +117,10 @@ type File struct {
 	Reasons   map[string]string   `json:"reasons,omitempty"` // hunk ID → your reason for rejecting
 	Status    FileStatus          `json:"status"`
 	Applied   time.Time           `json:"applied,omitempty"`
-	Journal   string              `json:"journal,omitempty"` // journal entry of the last write that is in place
+	Journal   string              `json:"journal,omitempty"` // journal entry of the last write
 
 	diffKey string       // cache: base hash + version the diff below belongs to
 	diff    *diff.Result // cache, read-only once built
-}
-
-// Settled is the status of a file whose open proposal writes nothing: an earlier write of
-// this batch stays, e.g. a note accepted before the AI's question about it was answered.
-func (f *File) Settled() FileStatus {
-	if f.Journal != "" {
-		return FileApplied
-	}
-	return FileSkipped
 }
 
 // Message is one entry of the feedback thread.
