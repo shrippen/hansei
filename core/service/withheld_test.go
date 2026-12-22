@@ -265,3 +265,78 @@ func TestTemplateWithheld(t *testing.T) {
 		t.Errorf("first %s\nthen %s", got[0], got[1])
 	}
 }
+
+// A rule taken from a batch with unknown sources does not make them known: the AI's question
+// in it stays here. A rule in your own words stays readable for the AI.
+func TestRuleSources(t *testing.T) {
+	for text, want := range map[string]bool{"„" + asked + "“: Ja": false, "Hostnamen klein": true} {
+		s, sent := openCloud(t)
+		b, err := s.Task(TaskInput{Instruction: "Backups"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		wait(t, s, b.ID)
+		from, _ := s.store.Get(b.ID)
+		from.Sources = nil
+		s.providers["script"] = llm.NewScript("script", func(context.Context, llm.Request, llm.CallFunc) (string, error) { return "ok", nil })
+		rule, err := s.RuleBatch(b.ID, text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wait(t, s, rule.ID)
+		delete(s.providers, "script") // the same name now leads outside
+		if _, err := s.Feedback(FeedbackInput{Batch: rule.ID, Text: "Kürzer"}); err != nil {
+			t.Fatal(err)
+		}
+		wait(t, s, rule.ID)
+		if got := (*sent)[len(*sent)-1]; strings.Contains(got, text) != want {
+			t.Errorf("%s: sent %s", text, got)
+		}
+	}
+}
+
+// Taking back a new note leaves the conversation: Hansei removed it, nobody moved it.
+func TestUndoneKeepsContext(t *testing.T) {
+	got := after(t, device, func(s *Service, id string) {
+		if _, err := s.DecideFile(id, newNote, "accepted"); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := s.store.Get(id)
+		b.Sources = append(b.Sources, newNote) // the AI read it in a later round
+		if _, err := s.UndoFile(id, newNote); err != nil {
+			t.Fatal(err)
+		}
+	}, "Weiter")
+	if !strings.Contains(got, asked) {
+		t.Errorf("sent %s", got)
+	}
+}
+
+// An imported proposal goes to the AI as long as its own notes may: nothing is known about
+// what the old tool read.
+func TestImportFeedback(t *testing.T) {
+	const proposed = "NAS im Studio, neu."
+	for localOnly, want := range map[string]bool{dienste: true, "IT/Geräte": false} {
+		s, sent := openCloud(t, localOnly)
+		queue := t.TempDir()
+		file := filepath.Join(queue, "batch-a-geraete", device+".proposed")
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(proposed+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s.cfg.ImportQueue = queue
+		if n, err := s.Import(); n != 1 || err != nil {
+			t.Fatal(n, err)
+		}
+		id := s.store.All()[0].ID
+		if _, err := s.Feedback(FeedbackInput{Batch: id, Text: "Kürzer"}); err != nil {
+			t.Fatal(err)
+		}
+		wait(t, s, id)
+		if got := (*sent)[0]; strings.Contains(got, proposed) != want {
+			t.Errorf("%s: sent %s", localOnly, got)
+		}
+	}
+}

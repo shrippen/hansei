@@ -158,7 +158,11 @@ func (r *run) draws(b *batch.Batch) bool {
 			return true
 		}
 	}
-	return slices.ContainsFunc(b.Sources, func(p string) bool { return r.withheld(p) || r.gone(p) })
+	return slices.ContainsFunc(b.Sources, func(p string) bool {
+		f, ok := b.File(p)
+		removed := ok && !f.Exists && f.Status != batch.FileApplied // a new note you took back, not a moved one
+		return r.withheld(p) || !removed && r.gone(p)
+	})
 }
 
 // gone reports whether a note is no longer at its path: it may be in a blocked folder now.
@@ -167,12 +171,20 @@ func (r *run) gone(p string) bool {
 	return err != nil || !exists
 }
 
-// Unquote is your text as this provider may get it: the app puts the AI's question before your
-// answer („Question“: answer), and in a restricted batch the question may quote a note.
+// Unquote is your text as this provider may get it: in a restricted batch without the AI's
+// question, which may quote a note.
 func Unquote(env Env, b *batch.Batch, text string) string {
 	if !newRun(env, b.Scope, b).draws(b) {
 		return text
 	}
+	return cutQuotes(b, text)
+}
+
+// Quotes reports whether your text holds something the AI wrote in this batch.
+func Quotes(b *batch.Batch, text string) bool { return cutQuotes(b, text) != text }
+
+// cutQuotes removes the question the app puts before your answer: „Question“: answer.
+func cutQuotes(b *batch.Batch, text string) string {
 	for _, m := range b.Thread {
 		if m.Role != batch.AuthorAI {
 			continue

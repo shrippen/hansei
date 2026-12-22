@@ -32,7 +32,7 @@ const (
 
 // Task starts an AI run that builds a new batch. It returns at once; progress arrives as events.
 func (s *Service) Task(in TaskInput) (BatchSummary, error) {
-	return s.task(in, batch.Batch{Source: batch.SourceAI})
+	return s.task(in, batch.Batch{Source: batch.SourceAI, Sources: []string{}})
 }
 
 // task is Task for a batch with a known origin: b brings the source and, if known, title,
@@ -58,7 +58,6 @@ func (s *Service) task(in TaskInput, origin batch.Batch) (BatchSummary, error) {
 	b := &origin
 	b.ID, b.Instruction, b.Scope, b.Provider = batch.NewID(), instruction, scope, prov.Name()
 	b.Status, b.Created, b.Updated = batch.StatusWorking, now, now
-	b.Sources = append([]string{}, b.Sources...) // known from here on, even if there are none
 	if b.Title == "" {
 		b.Title = shortTitle(instruction)
 	}
@@ -534,8 +533,12 @@ func (s *Service) RuleBatch(fromBatch, text string) (BatchSummary, error) {
 		return BatchSummary{}, err
 	}
 	text = agent.Unquote(s.env(prov, fromBatch), from, text)
+	sources := []string{}
+	if agent.Quotes(from, text) {
+		sources = from.Sources // may be unknown, and stays so
+	}
 	return s.task(TaskInput{Instruction: i18n.T(s.lang, "ruleTask", file, text), Scope: []string{path.Dir(file)}, Provider: provider},
-		batch.Batch{Source: batch.SourceRule, Title: i18n.T(s.lang, "ruleTitle"), Topic: "Regeln", Sources: from.Sources})
+		batch.Batch{Source: batch.SourceRule, Title: i18n.T(s.lang, "ruleTitle"), Topic: "Regeln", Sources: sources})
 }
 
 // ruleFile picks the first editable rulebook note for the folders.

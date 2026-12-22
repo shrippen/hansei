@@ -65,7 +65,7 @@ func legacyBatch(dir, name string, read ReadFunc) (*Batch, error) {
 	b := &Batch{
 		ID: NewID(), Title: legacyTitle(name), Topic: legacyTopic(name), Source: SourceImport,
 		Status: StatusReview, Created: now, Updated: now, ImportDir: dir,
-		Instruction: name,
+		Instruction: name, Sources: []string{},
 	}
 
 	var proposed []string
@@ -98,6 +98,9 @@ func legacyBatch(dir, name string, read ReadFunc) (*Batch, error) {
 		f.BaseHash = vault.Hash(base)
 		f.AddVersion(Version{Content: string(content), Author: AuthorImport, Note: "review-queue"})
 		b.Files = append(b.Files, f)
+		if exists {
+			b.Sources = append(b.Sources, rel) // all there is to know about what the old tool read
+		}
 		legacyComments(b, strings.TrimSuffix(p, legacyProposed)+legacyReview, rel)
 	}
 	return b, nil
