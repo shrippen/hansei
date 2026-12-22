@@ -3,6 +3,7 @@
 #include <KLocalizedString>
 #include <KNotification>
 
+#include <QDir>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QStandardPaths>
@@ -13,6 +14,18 @@ namespace
 {
 constexpr auto trigger = "hansei:"_L1;
 constexpr int minTask = 3; // shorter is still being typed
+
+// binary finds the Go program: $HANSEI_BIN, on PATH or in ~/.local/bin, which a session's
+// PATH may lack.
+QString binary()
+{
+    const QString env = qEnvironmentVariable("HANSEI_BIN");
+    if (!env.isEmpty()) {
+        return env;
+    }
+    const QString found = QStandardPaths::findExecutable(u"hansei"_s);
+    return found.isEmpty() ? QStandardPaths::findExecutable(u"hansei"_s, {QDir::homePath() + u"/.local/bin"_s}) : found;
+}
 
 void notify(const QString &title, const QString &text)
 {
@@ -58,7 +71,7 @@ void HanseiRunner::match(KRunner::RunnerContext &context)
 void HanseiRunner::run(const KRunner::RunnerContext &, const KRunner::QueryMatch &match)
 {
     const QString task = match.data().toString();
-    const QString program = QStandardPaths::findExecutable(u"hansei"_s);
+    const QString program = binary();
     if (program.isEmpty()) {
         notify(i18n("Task not started"), i18n("The program “hansei” was not found."));
         return;

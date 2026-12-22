@@ -7,7 +7,8 @@
  *
  *   KRunner ── Enter ──▶ hansei auftrag --detach -- TEXT ──▶ hansei daemon
  *
- * The command starts the daemon if none runs and ends at once; the task goes on without KRunner.
+ * The command starts the daemon if none runs, under systemd in a unit of its own, and ends at
+ * once: the task goes on without KRunner.
  */
 class HanseiRunner : public KRunner::AbstractRunner
 {

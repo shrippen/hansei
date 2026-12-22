@@ -106,17 +106,22 @@ func usage() {
 	}
 }
 
+// setupHint adds the first step to the error of a missing config.
+func setupHint(err error) error {
+	if errors.Is(err, config.ErrNoConfig) {
+		return fmt.Errorf("%w\nstart with: hansei init --vault ~/Obsidian/Vault --allow IT", err)
+	}
+	return err
+}
+
 // connect uses a running daemon, or opens the service in this process.
 func connect() (service.API, func(), error) {
 	if cl, err := rpc.Dial(rpc.SocketPath()); err == nil {
 		return cl, func() { cl.Close() }, nil
 	}
 	cfg, err := config.Load("")
-	if errors.Is(err, config.ErrNoConfig) {
-		return nil, nil, fmt.Errorf("%w\nstart with: hansei init --vault ~/Obsidian/Vault --allow IT", err)
-	}
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, setupHint(err)
 	}
 	svc, err := service.Open(cfg, service.Options{Version: version})
 	if errors.Is(err, service.ErrBusy) {
