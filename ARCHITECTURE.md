@@ -94,8 +94,6 @@ a terminal interface and scripts are its front ends.
   folded; they already differ (`AUDIT.md`, finding 1).
 - The quick reasons stand in three places, differently; the core keeps no list
   (`AUDIT.md`, finding 2).
-- The folder tree of the settings reads the vault from disk itself, past `core/vault`
-  (`AUDIT.md`, finding 4).
 - `hansei import` takes a text from `core/i18n` itself instead of from the service
   (not in `AUDIT.md`).
 - `tui/update.go` holds the keys of all screens, `tui/parity.go` parts of five

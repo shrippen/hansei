@@ -111,3 +111,39 @@ func TestRulebookFilesAreEditable(t *testing.T) {
 		t.Error("other root notes must stay out of scope")
 	}
 }
+
+// The folder list shows a blocked folder but never looks into it, and carries the scope.
+func TestFolders(t *testing.T) {
+	c := testvault.New(t)
+	c.LocalOnly = []string{"IT/Dienste"}
+	for _, d := range []string{"Tagebuch/Geheim", ".obsidian/plugins", "IT/Dienste/Nebelhorn/Tief"} {
+		if err := os.MkdirAll(filepath.Join(c.Vault, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	v, err := vault.Open(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := map[string]vault.Folder{}
+	for _, f := range v.Folders(3) {
+		got[f.Path] = f
+	}
+	for _, want := range []vault.Folder{
+		{Path: "IT", Allowed: true},
+		{Path: "IT/Dienste", Allowed: true, LocalOnly: true},
+		{Path: "IT/Dienste/Nebelhorn", Allowed: true, LocalOnly: true},
+		{Path: "Tagebuch", Blocked: true},
+		{Path: "Projekte"},
+	} {
+		if got[want.Path] != want {
+			t.Errorf("%s = %+v, want %+v", want.Path, got[want.Path], want)
+		}
+	}
+	for _, p := range []string{"Tagebuch/Geheim", ".obsidian", "IT/Dienste/Nebelhorn/Tief"} {
+		if _, ok := got[p]; ok {
+			t.Errorf("listed %s", p)
+		}
+	}
+}

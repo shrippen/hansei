@@ -230,9 +230,6 @@ func (v *Vault) Allowed(rel string) bool {
 	return CheckPath(rel) == nil && v.allowed(rel) && !v.blocked(rel)
 }
 
-// Blocked reports whether rel lies in a blocked folder.
-func (v *Vault) Blocked(rel string) bool { return v.blocked(rel) }
-
 // LocalOnly reports whether rel may only be sent to local models.
 func (v *Vault) LocalOnly(rel string) bool {
 	for _, f := range v.scope.Load().localOnly {
@@ -524,19 +521,40 @@ func (v *Vault) LinkExists(target string) bool {
 	return v.hidden[strings.TrimSuffix(lower, noteExt)]
 }
 
-// Folders lists the top-level folders of the vault that are not hidden.
-func (v *Vault) Folders() []string {
-	entries, err := os.ReadDir(v.root)
-	if err != nil {
+// Folder is a folder of the vault with what the scope says about it.
+type Folder struct {
+	Path      string // e.g. "IT/Dienste"
+	Allowed   bool
+	Blocked   bool
+	LocalOnly bool
+}
+
+// Folders lists the folders of the vault down to depth levels, each parent before its
+// children. Hidden folders are left out. A blocked folder appears itself, but nothing below
+// it is read, not even the names of its sub folders.
+func (v *Vault) Folders(depth int) []Folder { return v.foldersIn("", depth) }
+
+func (v *Vault) foldersIn(parent string, depth int) []Folder {
+	if depth <= 0 {
 		return nil
 	}
-	var out []string
+	entries, err := os.ReadDir(filepath.Join(v.root, filepath.FromSlash(parent)))
+	if err != nil {
+		return nil // unreadable folders are skipped, as in Scan
+	}
+
+	var out []Folder
 	for _, e := range entries {
-		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
-			out = append(out, e.Name())
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		rel := path.Join(parent, e.Name())
+		f := Folder{Path: rel, Allowed: v.allowed(rel), Blocked: v.blocked(rel), LocalOnly: v.LocalOnly(rel)}
+		out = append(out, f)
+		if !f.Blocked {
+			out = append(out, v.foldersIn(rel, depth-1)...)
 		}
 	}
-	sort.Strings(out)
 	return out
 }
 

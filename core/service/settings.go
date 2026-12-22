@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -39,36 +37,20 @@ func (s *Service) Settings() (SettingsView, error) {
 	if sv.Rulebooks == nil {
 		sv.Rulebooks = []config.Rulebook{}
 	}
-	sv.Folders = s.folderTree("", 0)
+	sv.Folders = s.folderTree()
 	return sv, nil
 }
 
-// folderTree lists folders up to folderDepth levels. Blocked folders appear, but nothing
-// below them is read, not even their sub folder names.
-func (s *Service) folderTree(parent string, depth int) []FolderView {
-	if depth >= folderDepth {
-		return nil
-	}
-	entries, err := os.ReadDir(filepath.Join(s.cfg.Vault, filepath.FromSlash(parent)))
-	if err != nil {
-		return nil
-	}
+// folderTree is the folder list of the vault with the rulebooks that apply to each folder.
+func (s *Service) folderTree() []FolderView {
 	var out []FolderView
-	for _, e := range entries {
-		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
-			continue
-		}
-		rel := strings.TrimPrefix(parent+"/"+e.Name(), "/")
-		probe := rel + "/x.md"
-		fv := FolderView{Name: e.Name(), Path: rel, Depth: depth, Blocked: s.vault.Blocked(probe), LocalOnly: s.vault.LocalOnly(probe)}
-		fv.Allowed = !fv.Blocked && s.vault.Allowed(probe)
-		if fv.Allowed {
-			fv.Rulebook = s.cfg.RulebookFiles(rel)
+	for _, f := range s.vault.Folders(folderDepth) {
+		fv := FolderView{Name: path.Base(f.Path), Path: f.Path, Depth: strings.Count(f.Path, "/"),
+			Allowed: f.Allowed, Blocked: f.Blocked, LocalOnly: f.LocalOnly}
+		if f.Allowed {
+			fv.Rulebook = s.cfg.RulebookFiles(f.Path)
 		}
 		out = append(out, fv)
-		if !fv.Blocked {
-			out = append(out, s.folderTree(rel, depth+1)...)
-		}
 	}
 	return out
 }
