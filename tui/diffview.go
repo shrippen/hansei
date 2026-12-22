@@ -112,8 +112,12 @@ func (m *Model) hunkHeader(f *service.FileView, i, group, width int) []string {
 	if h.Heading != "" && group == 1 {
 		title += m.st.dim.Render(" · " + h.Heading)
 	}
-	if h.Feedback > 0 {
-		title += m.st.chipInfo.Render(fmt.Sprintf(" · ◆%d", h.Feedback))
+	comments := h.Feedback
+	for k := i + 1; k < i+group; k++ {
+		comments += f.Hunks[k].Feedback // the header speaks for its folded neighbours too
+	}
+	if comments > 0 {
+		title += m.st.chipInfo.Render(fmt.Sprintf(" · ◆%d", comments))
 	}
 	head := mark + title
 	gap := width - lipgloss.Width(head) - lipgloss.Width(state)
