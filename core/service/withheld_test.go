@@ -304,6 +304,47 @@ func TestYourNoteCounts(t *testing.T) {
 	}
 }
 
+// Looking at a file again carries the proposal over to your note: your text is in the batch from
+// then on. If the proposal no longer fits, nothing of your note gets in and nothing changes.
+func TestReopenBringsYourText(t *testing.T) {
+	const yours, line = "Nur für mich", "\nMehr.\n"
+	open := func(t *testing.T, note string) (*Service, *[]string, string, error) {
+		s, sent := openCloud(t)
+		s.opts.Providers = proposing(sent, nextcloud, testvault.Files[nextcloud]+line)
+		b, err := s.Task(TaskInput{Instruction: own})
+		if err != nil {
+			t.Fatal(err)
+		}
+		wait(t, s, b.ID)
+		if _, err := s.DecideFile(b.ID, nextcloud, "rejected"); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.vault.Write(nextcloud, note); err != nil {
+			t.Fatal(err)
+		}
+		_, err = s.Reopen(b.ID, nextcloud)
+		return s, sent, b.ID, err
+	}
+
+	s, sent, id, err := open(t, yours+"\n\n"+testvault.Files[nextcloud])
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := s.store.Get(id)
+	if f, _ := b.File(nextcloud); !strings.Contains(f.Latest().Content, yours) || !strings.Contains(f.Latest().Content, line) {
+		t.Errorf("proposal %q", f.Latest().Content)
+	}
+	takes(t, s, sent, id, yours)
+	moveAway(t, s, nextcloud)
+	refuses(t, s, sent, id)
+
+	s, _, id, err = open(t, yours+"\n")
+	b, _ = s.store.Get(id)
+	if f, _ := b.File(nextcloud); err == nil || strings.Contains(f.Latest().Content+f.Base, yours) {
+		t.Errorf("your text is in the batch, error %v", err)
+	}
+}
+
 // A rule may quote a new note of its batch before that is written. The rule's batch takes
 // feedback once the note is there, and closes with it.
 func TestRuleFromDraft(t *testing.T) {

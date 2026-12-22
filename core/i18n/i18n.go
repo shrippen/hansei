@@ -30,6 +30,7 @@ var catalog = map[string][2]string{ // key → {de, en}
 	"stale":            {"%s wurde seit dem Vorschlag geändert und die Änderung passt nicht mehr. Neu vorschlagen lassen.", "%s changed since the proposal and the change no longer fits. Ask for a new proposal."},
 	"barred":           {"Aus diesem Batch geht nichts mehr an einen externen Anbieter: %s ist gesperrt, nur für lokale Modelle frei oder nicht da. Dafür einen neuen Auftrag starten.", "Nothing of this batch goes to an external provider any more: %s is blocked, for local models only or not there. Start a new task for it."},
 	"barredUnknown":    {"Aus diesem Batch geht nichts mehr an einen externen Anbieter: Welche Notizen die KI dafür gelesen hat, ist nicht bekannt. Dafür einen neuen Auftrag starten.", "Nothing of this batch goes to an external provider any more: which notes the AI read for it is unknown. Start a new task for it."},
+	"staleClosed":      {"%s wurde seit dem Vorschlag geändert und die Änderung passt nicht mehr. Dafür einen neuen Auftrag starten.", "%s changed since the proposal and the change no longer fits. Start a new task for it."},
 	"changedSince":     {"%s wurde nach dem Schreiben geändert, Rückgängig würde das überschreiben.", "%s changed after it was written; undo would overwrite that."},
 	"interrupted":      {"Unterbrochen (Hansei wurde beendet).", "Interrupted (Hansei was closed)."},
 	"failed":           {"KI-Lauf fehlgeschlagen: %s", "AI run failed: %s"},
