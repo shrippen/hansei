@@ -62,8 +62,9 @@ andon:
   url: https://andon.example   # ~/.config/hansei/config.yaml, then restart the daemon
 ```
 
-`hansei key set andon` stores a read token of andon in the keyring. Hansei asks at most every ten minutes, or when
-you press *Check again*; notes in blocked folders stay out even if andon names them.
+`hansei key set andon` stores a read token of andon in the keyring. The pages ask at most
+every ten minutes; *Check again*, making a batch and `hansei befunde` ask at once. Notes in blocked folders stay out
+even if andon names them.
 
 AI costs: with a price per provider in the settings, the start page shows the sum of the month. `month_limit`
 (settings, *AI providers*) caps it: from there on Hansei refuses paid runs and stops a running one. Without a
