@@ -7,9 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"git.arianw.de/shrippen/hansei/core/agent"
 	"git.arianw.de/shrippen/hansei/core/andon"
-	"git.arianw.de/shrippen/hansei/core/batch"
 	"git.arianw.de/shrippen/hansei/core/config"
 	"git.arianw.de/shrippen/hansei/core/llm"
 	"git.arianw.de/shrippen/hansei/core/rules"
@@ -63,47 +61,6 @@ func TestFindingLocalOnly(t *testing.T) {
 	}
 }
 
-// The folder of a note is restricted after the AI had read it: later rounds no longer repeat
-// what the task quoted or the AI wrote about it. Your own task stays.
-func TestFeedbackWithheld(t *testing.T) {
-	const own = "Bitte die Backups prüfen"
-	restrict := map[string]SettingsPatch{
-		"local only": {LocalOnly: ptr([]string{dienste})},
-		"blocked":    {Block: ptr([]string{"Tagebuch", dienste})},
-	}
-	for name, patch := range restrict {
-		s, sent := openCloud(t)
-		fromFinding, err := s.FromFinding(string(rules.DeadLink), "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		wait(t, s, fromFinding.ID)
-		typed, err := s.Task(TaskInput{Instruction: own})
-		if err != nil {
-			t.Fatal(err)
-		}
-		wait(t, s, typed.ID)
-		if _, err := s.SetSettings(patch); err != nil {
-			t.Fatal(err)
-		}
-
-		for _, id := range []string{fromFinding.ID, typed.ID} {
-			*sent = nil
-			if _, err := s.Feedback(FeedbackInput{Batch: id, Text: "Mach weiter"}); err != nil {
-				t.Fatal(err)
-			}
-			wait(t, s, id)
-			got := (*sent)[0]
-			if strings.Contains(got, quoted) || strings.Contains(got, asked) {
-				t.Errorf("%s: sent %s", name, got)
-			}
-			if !strings.Contains(got, "Mach weiter") || strings.Contains(got, own) != (id == typed.ID) {
-				t.Errorf("%s: your words are missing: %s", name, got)
-			}
-		}
-	}
-}
-
 // Without a restriction the next round still gets the task and the conversation.
 func TestFeedbackContext(t *testing.T) {
 	s, sent := openCloud(t)
@@ -125,11 +82,13 @@ const (
 	device     = "IT/Geräte/Nebelhorn.md"
 	design     = "IT/Design.md"
 	secretLine = "Restic nach Borg, sagt Nextcloud.md"
+	own        = "Bitte die Backups prüfen"
+	blockedDir = "Tagebuch"
 )
 
-// after runs one round of an AI that reads the note, asks about it and proposes a new note
-// with its text. Then it changes something, sends the feedback and returns what the AI got.
-func after(t *testing.T, note string, change func(s *Service, id string), feedback string) string {
+// openAsking opens a service with an AI outside this machine. In its first round it reads the
+// note, asks about it and proposes a new note with its text; later it proposes that note again.
+func openAsking(t *testing.T, note string) (*Service, *[]string, string) {
 	t.Helper()
 	s, sent := openCloud(t)
 	s.opts.Providers = func(p config.Provider) (llm.Provider, error) {
@@ -145,112 +104,226 @@ func after(t *testing.T, note string, change func(s *Service, id string), feedba
 			return "ok", nil
 		})}, nil
 	}
-	b, err := s.Task(TaskInput{Instruction: "Backups prüfen", Scope: []string{"IT/Geräte", "IT/Dienste/Regis", "IT/Dienste/Nebelhorn"}})
+	b, err := s.Task(TaskInput{Instruction: own, Scope: []string{"IT/Geräte", "IT/Dienste/Regis", "IT/Dienste/Nebelhorn"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	wait(t, s, b.ID)
-	change(s, b.ID)
-	if _, err := s.Feedback(FeedbackInput{Batch: b.ID, Text: feedback}); err != nil {
-		t.Fatal(err)
-	}
-	wait(t, s, b.ID)
-	return (*sent)[len(*sent)-1]
+	return s, sent, b.ID
 }
 
-func patched(t *testing.T, patch SettingsPatch) func(*Service, string) {
-	return func(s *Service, _ string) {
-		t.Helper()
-		if _, err := s.SetSettings(patch); err != nil {
-			t.Fatal(err)
+// moveAway moves a note into the blocked folder, as you would in Obsidian.
+func moveAway(t *testing.T, s *Service, note string) {
+	t.Helper()
+	root := s.cfg.Vault
+	if err := os.Rename(filepath.Join(root, note), filepath.Join(root, blockedDir, filepath.Base(note))); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func patched(t *testing.T, s *Service, patch SettingsPatch) {
+	t.Helper()
+	if _, err := s.SetSettings(patch); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// refuses checks that a batch takes no feedback, no request for a new proposal and no rule,
+// that nothing of it leaves this machine and that your message leaves no trace in the batch.
+func refuses(t *testing.T, s *Service, sent *[]string, id string) {
+	t.Helper()
+	b, _ := s.store.Get(id)
+	messages, runs := len(b.Thread), len(*sent)
+	_, feedback := s.Feedback(FeedbackInput{Batch: id, Text: "Weiter", Remember: true})
+	_, again := s.Regenerate(id, newNote, "")
+	_, rule := s.RuleBatch(id, "Hostnamen klein")
+	for name, err := range map[string]error{"feedback": feedback, "regenerate": again, "rule": rule} {
+		if err == nil || !strings.Contains(err.Error(), "neuen Auftrag") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for _, other := range s.store.All() {
+		wait(t, s, other.ID)
+	}
+	if len(*sent) != runs {
+		t.Errorf("sent %s", (*sent)[runs:])
+	}
+	if b, _ := s.store.Get(id); len(b.Thread) != messages || b.Revising {
+		t.Errorf("the refused feedback is in the batch: %d messages, was %d", len(b.Thread), messages)
+	}
+}
+
+// takes checks that a batch takes feedback and sends the AI all it knew before.
+func takes(t *testing.T, s *Service, sent *[]string, id string, known ...string) {
+	t.Helper()
+	if _, err := s.Feedback(FeedbackInput{Batch: id, Text: "Weiter"}); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, s, id)
+	got := (*sent)[len(*sent)-1]
+	for _, text := range append(known, "Weiter") {
+		if !strings.Contains(got, text) {
+			t.Errorf("%q is missing: %s", text, got)
 		}
 	}
 }
 
-// All the AI wrote may quote a note it must not get any more: its question, also in front of
-// your answer as the app sends it, and its proposal for another note.
-func TestWithheldEverywhere(t *testing.T) {
-	answer := "„" + asked + "“: Ja, täglich"
-	other := ptr([]string{"IT/Dienste/Nebelhorn"}) // newNote stays allowed
+// Once a note the AI worked with is blocked, for local models only or gone, all it wrote may
+// quote that note. For a provider outside this machine the batch then takes no more feedback.
+func TestBarredFeedback(t *testing.T) {
+	folder := ptr([]string{blockedDir, "IT/Dienste/Nebelhorn"}) // newNote stays allowed
 	cases := map[string]struct {
 		note   string
-		change func(*Service, string)
+		change func(t *testing.T, s *Service, id string)
 	}{
-		"local only": {nextcloud, patched(t, SettingsPatch{LocalOnly: other})},
-		"blocked":    {nextcloud, patched(t, SettingsPatch{Block: other})},
-		"rule note":  {device, patched(t, SettingsPatch{LocalOnly: ptr([]string{design})})},
-		"moved": {nextcloud, func(s *Service, _ string) {
-			root := s.cfg.Vault
-			if err := os.Rename(filepath.Join(root, nextcloud), filepath.Join(root, "Tagebuch/Nextcloud.md")); err != nil {
+		"local only": {nextcloud, func(t *testing.T, s *Service, _ string) { patched(t, s, SettingsPatch{LocalOnly: folder}) }},
+		"blocked":    {nextcloud, func(t *testing.T, s *Service, _ string) { patched(t, s, SettingsPatch{Block: folder}) }},
+		"rule note": {device, func(t *testing.T, s *Service, _ string) {
+			patched(t, s, SettingsPatch{LocalOnly: ptr([]string{design})})
+		}},
+		"moved": {nextcloud, func(t *testing.T, s *Service, _ string) { moveAway(t, s, nextcloud) }},
+		"folder of the new note": {device, func(t *testing.T, s *Service, _ string) {
+			patched(t, s, SettingsPatch{LocalOnly: ptr([]string{"IT/Dienste/Regis"})})
+		}},
+		"written note moved": {device, func(t *testing.T, s *Service, id string) {
+			if _, err := s.DecideFile(id, newNote, "accepted"); err != nil {
 				t.Fatal(err)
 			}
+			moveAway(t, s, newNote)
 		}},
-		"unknown sources": {device, func(s *Service, id string) {
+		"unknown sources": {device, func(_ *testing.T, s *Service, id string) {
 			b, _ := s.store.Get(id)
 			b.Sources = nil
 		}},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			got := after(t, c.note, c.change, answer)
-			if strings.Contains(got, asked) || strings.Contains(got, secretLine) {
-				t.Errorf("sent %s", got)
-			}
-			if !strings.Contains(got, "Ja, täglich") || !strings.Contains(got, newNote) {
-				t.Errorf("your answer or the note's path is missing: %s", got)
-			}
+			s, sent, id := openAsking(t, c.note)
+			c.change(t, s, id)
+			refuses(t, s, sent, id)
 		})
 	}
 }
 
 // A restricted folder the AI got nothing from takes nothing away.
 func TestUnreadRestriction(t *testing.T) {
-	got := after(t, device, patched(t, SettingsPatch{LocalOnly: ptr([]string{"IT/Dienste/Nebelhorn"})}), "Ja")
-	if !strings.Contains(got, asked) || !strings.Contains(got, secretLine) {
-		t.Errorf("sent %s", got)
+	s, sent, id := openAsking(t, device)
+	patched(t, s, SettingsPatch{LocalOnly: ptr([]string{"IT/Dienste/Nebelhorn"})})
+	takes(t, s, sent, id, own, asked, secretLine)
+}
+
+// Taking back a new note leaves the batch open: Hansei removed it, nobody moved it.
+func TestUndoneTakesFeedback(t *testing.T) {
+	s, sent, id := openAsking(t, device)
+	if _, err := s.DecideFile(id, newNote, "accepted"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UndoBatch(id); err != nil {
+		t.Fatal(err)
+	}
+	takes(t, s, sent, id, own, asked, secretLine)
+}
+
+// A local model keeps working: nothing leaves this machine.
+func TestLocalTakesFeedback(t *testing.T) {
+	s, sent, id := openAsking(t, nextcloud)
+	outside := s.opts.Providers
+	s.opts.Providers = func(p config.Provider) (llm.Provider, error) {
+		prov, err := outside(p)
+		return prov.(cloud).Provider, err
+	}
+	clear(s.providers)
+	patched(t, s, SettingsPatch{LocalOnly: ptr([]string{"IT/Dienste/Nebelhorn"})})
+	takes(t, s, sent, id, own, asked, secretLine)
+}
+
+// Looking at a file again does not make its moved note a new one.
+func TestReopenedStaysBarred(t *testing.T) {
+	s, sent := openCloud(t)
+	s.opts.Providers = proposing(sent, nextcloud, testvault.Files[nextcloud]+"\nMehr.\n")
+	b, err := s.Task(TaskInput{Instruction: own})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(t, s, b.ID)
+	if _, err := s.DecideFile(b.ID, nextcloud, "rejected"); err != nil {
+		t.Fatal(err)
+	}
+	moveAway(t, s, nextcloud)
+	_, _ = s.Reopen(b.ID, nextcloud) // refused or not, the batch stays closed
+	refuses(t, s, sent, b.ID)
+}
+
+// proposing is an AI outside this machine that reads a note and proposes a new text for it.
+func proposing(sent *[]string, note, content string) func(config.Provider) (llm.Provider, error) {
+	return func(p config.Provider) (llm.Provider, error) {
+		return cloud{llm.NewScript(p.Name, func(_ context.Context, req llm.Request, call llm.CallFunc) (string, error) {
+			*sent = append(*sent, req.System+req.Prompt)
+			call("read_note", map[string]string{"path": note})
+			call("propose_edit", map[string]any{"path": note, "content": content, "summary": "neu"})
+			return "ok", nil
+		})}, nil
 	}
 }
 
-// A rule to remember starts its own batch: the quoted question stays out of it, too.
-func TestRuleWithheld(t *testing.T) {
-	answer := "„" + asked + "“: Ja, täglich"
-	got := after(t, nextcloud, func(s *Service, id string) {
-		patched(t, SettingsPatch{LocalOnly: ptr([]string{"IT/Dienste/Nebelhorn"})})(s, id)
-		b, err := s.RuleBatch(id, answer)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if v := wait(t, s, b.ID); strings.Contains(v.Instruction, asked) || !strings.Contains(v.Instruction, "Ja, täglich") {
-			t.Errorf("rule task: %s", v.Instruction)
-		}
-	}, "Ja")
-	if strings.Contains(got, asked) {
-		t.Errorf("sent %s", got)
-	}
-
+// Rules without the AI: the notes of the batch still count, the next round sends them.
+func TestCodenameBarred(t *testing.T) {
 	s, sent := openCloud(t)
-	typed, err := s.Task(TaskInput{Instruction: "Backups"})
+	b, err := s.FromFinding(string(rules.Codename), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	wait(t, s, typed.ID)
-	rule, err := s.RuleBatch(typed.ID, answer)
+	moveAway(t, s, nextcloud)
+	refuses(t, s, sent, b.ID)
+}
+
+// A rule to remember may quote the AI's question. Its batch closes with the notes behind that
+// question: those the AI read and those the batch sent it.
+func TestRuleBarred(t *testing.T) {
+	const answer = "„" + asked + "“: Ja, täglich"
+	from := map[string]func(t *testing.T) (*Service, *[]string, string){
+		"read": func(t *testing.T) (*Service, *[]string, string) { return openAsking(t, nextcloud) },
+		"code names": func(t *testing.T) (*Service, *[]string, string) {
+			s, sent := openCloud(t)
+			b, err := s.FromFinding(string(rules.Codename), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return s, sent, b.ID
+		},
+	}
+	for name, open := range from {
+		t.Run(name, func(t *testing.T) {
+			s, sent, id := open(t)
+			rule, err := s.RuleBatch(id, answer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wait(t, s, rule.ID)
+			moveAway(t, s, nextcloud)
+			refuses(t, s, sent, rule.ID)
+		})
+	}
+}
+
+// A note the AI saw as it was after writing counts for a rule taken from that round, too.
+func TestRuleFromWritten(t *testing.T) {
+	s, sent, id := openAsking(t, device)
+	if _, err := s.DecideFile(id, newNote, "accepted"); err != nil {
+		t.Fatal(err)
+	}
+	takes(t, s, sent, id)
+	rule, err := s.RuleBatch(id, "„"+asked+"“: Ja")
 	if err != nil {
 		t.Fatal(err)
 	}
 	wait(t, s, rule.ID)
-	patched(t, SettingsPatch{LocalOnly: ptr([]string{dienste})})(s, "")
-	if _, err := s.Feedback(FeedbackInput{Batch: rule.ID, Text: "Kürzer"}); err != nil {
-		t.Fatal(err)
-	}
-	wait(t, s, rule.ID)
-	if got := (*sent)[len(*sent)-1]; strings.Contains(got, asked) {
-		t.Errorf("restricted later: sent %s", got)
-	}
+	moveAway(t, s, newNote)
+	refuses(t, s, sent, rule.ID)
 }
 
 // The template of a new note is part of the task; its folder can be restricted later, too.
-func TestTemplateWithheld(t *testing.T) {
+func TestTemplateBarred(t *testing.T) {
 	s, _, prompts := openAndon(t, andon.Docs{Complete: true, Findings: []andon.Finding{missing("kometa")}},
 		func(c *config.Config) { c.Andon.Template = nextcloud })
 	b, err := s.FromFinding(andon.Missing, "")
@@ -258,121 +331,29 @@ func TestTemplateWithheld(t *testing.T) {
 		t.Fatal(err)
 	}
 	wait(t, s, b.ID)
-	patched(t, SettingsPatch{LocalOnly: ptr([]string{"IT/Dienste/Nebelhorn"})})(s, "")
-	if _, err := s.Feedback(FeedbackInput{Batch: b.ID, Text: "Ja"}); err != nil {
-		t.Fatal(err)
+	if !strings.Contains((*prompts)[0], quoted) {
+		t.Fatalf("sent %s", (*prompts)[0])
 	}
-	wait(t, s, b.ID)
-	if got := *prompts; !strings.Contains(got[0], quoted) || strings.Contains(got[1], quoted) {
-		t.Errorf("first %s\nthen %s", got[0], got[1])
-	}
+	patched(t, s, SettingsPatch{LocalOnly: ptr([]string{"IT/Dienste/Nebelhorn"})})
+	refuses(t, s, prompts, b.ID)
 }
 
-// A rule taken from a batch with unknown sources does not make them known: the AI's question
-// in it stays here. A rule in your own words stays readable for the AI.
-func TestRuleSources(t *testing.T) {
-	for text, want := range map[string]bool{"„" + asked + "“: Ja": false, "Hostnamen klein": true} {
-		s, sent := openCloud(t)
-		b, err := s.Task(TaskInput{Instruction: "Backups"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		wait(t, s, b.ID)
-		from, _ := s.store.Get(b.ID)
-		from.Sources = nil
-		s.providers["script"] = llm.NewScript("script", func(context.Context, llm.Request, llm.CallFunc) (string, error) { return "ok", nil })
-		rule, err := s.RuleBatch(b.ID, text)
-		if err != nil {
-			t.Fatal(err)
-		}
-		wait(t, s, rule.ID)
-		delete(s.providers, "script") // the same name now leads outside
-		if _, err := s.Feedback(FeedbackInput{Batch: rule.ID, Text: "Kürzer"}); err != nil {
-			t.Fatal(err)
-		}
-		wait(t, s, rule.ID)
-		if got := (*sent)[len(*sent)-1]; strings.Contains(got, text) != want {
-			t.Errorf("%s: sent %s", text, got)
-		}
-	}
-}
-
-// Taking back a new note leaves the conversation: Hansei removed it, nobody moved it.
-func TestUndoneKeepsContext(t *testing.T) {
-	for name, addition := range map[string]bool{"written once": false, "with an addition": true} {
-		t.Run(name, func(t *testing.T) {
-			got := after(t, device, func(s *Service, id string) {
-				if _, err := s.DecideFile(id, newNote, "accepted"); err != nil {
-					t.Fatal(err)
-				}
-				b, _ := s.store.Get(id)
-				b.Sources = append(b.Sources, newNote) // the AI read it in a later round
-				if addition {
-					written := secretLine + "\n"
-					s.addProposals(b, []agent.Proposal{{Path: newNote, Base: written, Content: written + "Mehr.\n", Exists: true}}, batch.AuthorAI, "")
-				}
-				if _, err := s.UndoBatch(id); err != nil {
-					t.Fatal(err)
-				}
-			}, "Weiter")
-			if !strings.Contains(got, asked) {
-				t.Errorf("sent %s", got)
-			}
-		})
-	}
-}
-
-// A note of the batch itself was sent with it, whoever proposed the change. Once it is moved
-// away, nothing of it goes out again.
-func TestMovedBatchNote(t *testing.T) {
-	const own = "Nur für mich"
-	move := func(s *Service, note string) {
-		t.Helper()
-		if err := os.Rename(filepath.Join(s.cfg.Vault, note), filepath.Join(s.cfg.Vault, "Tagebuch", filepath.Base(note))); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	s, sent := openCloud(t)
-	b, err := s.FromFinding(string(rules.Codename), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	move(s, nextcloud)
-	if _, err := s.Feedback(FeedbackInput{Batch: b.ID, Text: "Weiter"}); err != nil {
-		t.Fatal(err)
-	}
-	wait(t, s, b.ID)
-	if got := (*sent)[0]; strings.Contains(got, quoted) {
-		t.Errorf("code names: sent %s", got)
-	}
-
-	got := after(t, device, func(s *Service, id string) {
-		if _, err := s.DecideFile(id, newNote, "accepted"); err != nil {
-			t.Fatal(err)
-		}
-		b, _ := s.store.Get(id)
-		b.AddMessage(batch.Message{Role: batch.AuthorAI, Text: own + "?", Question: true}) // seen in current_note
-		move(s, newNote)
-	}, "Weiter")
-	if strings.Contains(got, own) {
-		t.Errorf("written note: sent %s", got)
-	}
-}
-
-// An imported proposal goes to the AI as long as all notes the old tool worked on may, also
-// those the import left out: it may quote them.
+// An imported batch takes feedback as long as all notes the old tool worked on may go out, also
+// those the import left out: its proposals may quote them. One that is not there may have been
+// moved before the import.
 func TestImportFeedback(t *testing.T) {
 	const proposed = "NAS im Studio, neu."
 	cases := map[string]struct {
 		localOnly string
 		beside    string // another proposal in the same folder
+		moved     bool   // it was moved away before the import
 		want      bool
 	}{
-		"free":            {dienste, "", true},
-		"local only":      {"IT/Geräte", "", false},
-		"blocked beside":  {dienste, "Tagebuch/2026-09-20.md", false},
-		"unchanged there": {dienste, nextcloud, false},
+		"free":            {dienste, "", false, true},
+		"local only":      {"IT/Geräte", "", false, false},
+		"blocked beside":  {dienste, "Tagebuch/2026-09-20.md", false, false},
+		"unchanged there": {dienste, nextcloud, false, false},
+		"moved before":    {"IT/Kein", nextcloud, true, false},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -391,18 +372,19 @@ func TestImportFeedback(t *testing.T) {
 			if c.beside != "" {
 				put(c.beside, testvault.Files[c.beside])
 			}
+			if c.moved {
+				moveAway(t, s, c.beside)
+			}
 			s.cfg.ImportQueue = queue
 			if n, err := s.Import(); n != 1 || err != nil {
 				t.Fatal(n, err)
 			}
 			id := s.store.All()[0].ID
-			if _, err := s.Feedback(FeedbackInput{Batch: id, Text: "Kürzer"}); err != nil {
-				t.Fatal(err)
+			if c.want {
+				takes(t, s, sent, id, proposed)
+				return
 			}
-			wait(t, s, id)
-			if got := (*sent)[0]; strings.Contains(got, proposed) != c.want {
-				t.Errorf("sent %s", got)
-			}
+			refuses(t, s, sent, id)
 		})
 	}
 }

@@ -84,9 +84,7 @@ func legacyBatch(dir, name string, read ReadFunc) (*Batch, error) {
 		rel, _ := filepath.Rel(dir, strings.TrimSuffix(p, legacyProposed))
 		rel = filepath.ToSlash(rel)
 		base, exists, err := read(rel)
-		if err != nil || exists {
-			b.Sources = append(b.Sources, rel) // the old tool read it, also if it is left out here
-		}
+		b.Sources = append(b.Sources, rel) // also if it is left out here or gone: the old tool read it
 		if err != nil {
 			continue
 		}

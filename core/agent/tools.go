@@ -37,8 +37,6 @@ type run struct {
 	props  map[string]*Proposal
 	order  []string
 	out    Outcome
-
-	restricted bool // the batch drew on notes this provider must not get
 }
 
 func newRun(env Env, scope []string, b *batch.Batch) *run {
@@ -253,9 +251,6 @@ func (r *run) readProposal(_ context.Context, raw json.RawMessage) (string, erro
 	f, ok := r.batch.File(p)
 	if !ok {
 		return "", fmt.Errorf("%s is not part of this batch", p)
-	}
-	if r.restricted {
-		return "", errors.New("this proposal may quote notes that are not for this model; read the note and propose anew")
 	}
 	return r.red.Redact(f.Latest().Content), nil
 }

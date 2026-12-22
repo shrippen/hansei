@@ -243,6 +243,9 @@ func (s *Service) addProposals(b *batch.Batch, props []agent.Proposal, author ba
 		if !changed {
 			continue
 		}
+		if p.Exists {
+			addSources(b, []string{p.Path})
+		}
 		if !ok {
 			f = &batch.File{Path: p.Path, Base: p.Base, BaseHash: vault.Hash(p.Base), Exists: p.Exists, Status: batch.FileOpen, Decisions: map[string]batch.Decision{}}
 			b.Files = append(b.Files, f)
@@ -295,6 +298,10 @@ func (s *Service) Feedback(in FeedbackInput) (batch.Message, error) {
 		s.store.Unlock()
 		return batch.Message{}, ErrRunning
 	}
+	if err := s.barred(b); err != nil {
+		s.store.Unlock()
+		return batch.Message{}, err
+	}
 	scope := batch.Scope(in.Scope)
 	if scope == "" {
 		scope = batch.ScopeBatch
@@ -334,6 +341,22 @@ func (s *Service) Feedback(in FeedbackInput) (batch.Message, error) {
 		s.raise(err)
 	}
 	return msg, nil
+}
+
+// barred is the error for a batch that must not go to its provider (any more).
+func (s *Service) barred(b *batch.Batch) error {
+	prov, err := s.provider(b.Provider)
+	if err != nil {
+		return nil // nothing can be sent; the run reports it
+	}
+	note, barred := agent.Barred(s.env(prov, b.ID), b)
+	if !barred {
+		return nil
+	}
+	if note == "" {
+		return errors.New(i18n.T(s.lang, "barredUnknown"))
+	}
+	return errors.New(i18n.T(s.lang, "barred", note))
 }
 
 // Regenerate asks for a new proposal for one hunk (or the whole file if hunk is empty).
@@ -511,9 +534,12 @@ func (s *Service) RuleBatch(fromBatch, text string) (BatchSummary, error) {
 	b, err := s.store.Get(fromBatch)
 	scope := []string(nil)
 	provider := ""
-	var from *batch.Batch
+	var sources []string
 	if err == nil {
-		from = copyBatch(b)
+		err = s.barred(b)
+	}
+	if err == nil {
+		sources = drawn(b)
 		scope, provider = b.Scope, b.Provider
 		if len(scope) == 0 && len(b.Files) > 0 {
 			scope = []string{path.Dir(b.Files[0].Path)}
@@ -528,17 +554,21 @@ func (s *Service) RuleBatch(fromBatch, text string) (BatchSummary, error) {
 	if file == "" {
 		return BatchSummary{}, errors.New(i18n.T(s.lang, "noRulebook"))
 	}
-	prov, err := s.provider(provider)
-	if err != nil {
-		return BatchSummary{}, err
-	}
-	text = agent.Unquote(s.env(prov, fromBatch), from, text)
-	sources := []string{}
-	if agent.Quotes(from, text) {
-		sources = from.Sources // may be unknown, and stays so
-	}
 	return s.task(TaskInput{Instruction: i18n.T(s.lang, "ruleTask", file, text), Scope: []string{path.Dir(file)}, Provider: provider},
 		batch.Batch{Source: batch.SourceRule, Title: i18n.T(s.lang, "ruleTitle"), Topic: "Regeln", Sources: sources})
+}
+
+// drawn is what a rule from this batch may quote: all it read and its own notes. Unknown stays
+// unknown.
+func drawn(b *batch.Batch) []string {
+	if b.Sources == nil {
+		return nil
+	}
+	out := append([]string{}, b.Sources...)
+	for _, f := range b.Files {
+		out = append(out, f.Path)
+	}
+	return out
 }
 
 // ruleFile picks the first editable rulebook note for the folders.
