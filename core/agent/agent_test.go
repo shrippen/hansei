@@ -80,8 +80,9 @@ func TestReviseLocalOnly(t *testing.T) {
 	v, _ := vault.Open(c)
 	_ = v.Scan()
 	seen := ""
-	prov := externalProvider{llm.NewScript("ext", func(_ context.Context, req llm.Request, _ llm.CallFunc) (string, error) {
-		seen = req.Prompt
+	prov := externalProvider{llm.NewScript("ext", func(_ context.Context, req llm.Request, call llm.CallFunc) (string, error) {
+		out, _ := call("read_proposal", map[string]any{"path": rel})
+		seen = req.Prompt + out
 		return "ok", nil
 	})}
 	b := &batch.Batch{Files: []*batch.File{{Path: rel, Status: batch.FileOpen, Base: "alt", Versions: []batch.Version{{Content: "privater Text"}}}}}
