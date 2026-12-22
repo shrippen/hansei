@@ -62,8 +62,9 @@ andon:
   url: https://andon.example   # ~/.config/hansei/config.yaml, then restart the daemon
 ```
 
-`hansei key set andon` stores a read token of andon in the keyring. Hansei asks at most every ten minutes, or when
-you press *Check again*; notes in blocked folders stay out even if andon names them.
+`hansei key set andon` stores a read token of andon in the keyring. The pages ask at most
+every ten minutes; *Check again*, making a batch and `hansei befunde` ask at once. Notes in blocked folders stay out
+even if andon names them.
 
 `hansei key set andon-webhook` stores the webhook address of andon's Hansei connection (it holds a secret, so it is
 not in the config). Hansei then sends how many batches wait and are done, the share of notes that follow the rules,
