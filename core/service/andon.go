@@ -244,23 +244,20 @@ func (s *Service) fromAndon(rule, provider string) (BatchSummary, error) {
 
 // unclaimed returns Andon's findings of a rule that no open batch works on. Notes for local
 // models only stay out of a task for another one: the finding quotes their frontmatter.
-// What an earlier batch had comes last, so each finding gets its turn.
+// What an earlier batch had comes last, the oldest first, so each finding gets its turn.
 func (s *Service) unclaimed(rule string, prov llm.Provider) ([]andon.Finding, *AndonView) {
 	s.store.Lock()
 	taken, past := s.store.Claims()
 	s.store.Unlock()
+	s.rescan(true) // the findings are checked against the notes
 	docs, view := s.andonFindings(true)
-	var out, again []andon.Finding
+	var out []andon.Finding
 	for _, f := range docs {
 		if f.Rule != rule || slices.Contains(taken, f.ID) || f.Path != "" && s.vault.LocalOnly(f.Path) && !prov.Local() {
 			continue
 		}
-		if slices.Contains(past, f.ID) {
-			again = append(again, f)
-		} else {
-			out = append(out, f)
-		}
+		out = append(out, f)
 	}
-	out = append(out, again...)
+	slices.SortStableFunc(out, func(a, b andon.Finding) int { return past[a.ID].Compare(past[b.ID]) })
 	return out[:min(len(out), s.cfg.MaxBatchFiles)], view
 }

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,7 +17,6 @@ import (
 	"github.com/zalando/go-keyring"
 
 	"git.arianw.de/shrippen/hansei/core/andon"
-	"git.arianw.de/shrippen/hansei/core/batch"
 	"git.arianw.de/shrippen/hansei/core/config"
 	"git.arianw.de/shrippen/hansei/core/llm"
 	"git.arianw.de/shrippen/hansei/core/testvault"
@@ -266,20 +267,44 @@ func TestAndonNewKeyAsksAgain(t *testing.T) {
 	t.Error("still without findings")
 }
 
-// What an earlier batch had goes to the end, so the rest gets its turn.
+// What an earlier batch had goes to the end, the oldest first: each finding gets its turn.
 func TestAndonTakesTurns(t *testing.T) {
-	s, _, prompts := openAndon(t, andon.Docs{Complete: true, Findings: []andon.Finding{missing("a"), missing("b"), missing("c")}},
-		func(c *config.Config) { c.MaxBatchFiles = 2 })
-	for range 2 {
+	var docs andon.Docs
+	for _, stack := range []string{"a", "b", "c", "d", "e"} {
+		docs.Findings = append(docs.Findings, missing(stack))
+	}
+	docs.Complete = true
+	s, _, _ := openAndon(t, docs, func(c *config.Config) { c.MaxBatchFiles = 2 })
+	var got []string
+	for range 5 {
 		sum, err := s.FromFinding(andon.Missing, "")
 		if err != nil {
 			t.Fatal(err)
 		}
 		wait(t, s, sum.ID)
 		b, _ := s.store.Get(sum.ID)
-		b.Status = batch.StatusDone
+		turn := ""
+		for _, id := range b.Claims {
+			turn += strings.TrimPrefix(id, "docs.missing:regis/")
+		}
+		got = append(got, turn)
+		if err := s.Discard(sum.ID); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if !strings.Contains((*prompts)[1], "- regis/c") {
-		t.Errorf("second prompt: %s", (*prompts)[1])
+	if want := []string{"ab", "cd", "ea", "bc", "da"}; !slices.Equal(got, want) {
+		t.Errorf("turns %v, want %v", got, want)
+	}
+}
+
+// The nightly command is the only visitor: a note from today counts all the same.
+func TestAndonSeesNewNote(t *testing.T) {
+	const rel = "IT/Dienste/Nebelhorn/Neu.md"
+	s, _, _ := openAndon(t, andon.Docs{Complete: true, Findings: []andon.Finding{drift(rel)}}, nil)
+	if err := os.WriteFile(filepath.Join(s.cfg.Vault, rel), []byte("# Neu\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.FromFinding(andon.Drift, ""); err != nil {
+		t.Error(err)
 	}
 }

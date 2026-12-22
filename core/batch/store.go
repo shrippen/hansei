@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
@@ -82,14 +83,18 @@ func (s *Store) All() []*Batch {
 	return out
 }
 
-// Claims lists the IDs of outside findings: those open batches work on, and those of
-// finished, failed and discarded ones.
-func (s *Store) Claims() (open, past []string) {
-	open = []string{}
+// Claims lists the IDs of outside findings: those open batches work on, and for those of
+// finished, failed and discarded ones when the last batch had them.
+func (s *Store) Claims() (open []string, past map[string]time.Time) {
+	open, past = []string{}, map[string]time.Time{}
 	for _, b := range s.batches {
 		switch b.Status {
 		case StatusDone, StatusFailed, StatusDiscarded:
-			past = append(past, b.Claims...)
+			for _, id := range b.Claims {
+				if b.Created.After(past[id]) {
+					past[id] = b.Created
+				}
+			}
 		default:
 			open = append(open, b.Claims...)
 		}
