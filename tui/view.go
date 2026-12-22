@@ -289,6 +289,9 @@ func (m *Model) progressBar(c batch.Counts, w int) string {
 	return m.st.chipOK.Render(strings.Repeat("█", acc)) + m.st.chipFail.Render(strings.Repeat("█", rej)) + m.st.filler.Render(strings.Repeat("░", rest))
 }
 
+// maxErrorLines keeps a long error (e.g. a server answer) from taking the place of the diff.
+const maxErrorLines = 3
+
 func (m *Model) viewDiffPane(w, h, x0 int) string {
 	if m.batch == nil {
 		return m.st.dim.Render(strings.Join(wrap(m.t("noBatches"), w), "\n"))
@@ -308,7 +311,11 @@ func (m *Model) viewDiffPane(w, h, x0 int) string {
 	lines := []string{head}
 	// A failed run or a batch that was not saved stays visible while you review.
 	if m.batch.Error != "" {
-		for _, l := range wrap("✗ "+m.batch.Error, w) {
+		text := wrap("✗ "+m.batch.Error, w)
+		if len(text) > maxErrorLines {
+			text = append(text[:maxErrorLines-1], "…")
+		}
+		for _, l := range text {
 			lines = append(lines, m.st.chipFail.Render(l))
 		}
 	}
@@ -331,7 +338,7 @@ func (m *Model) viewDiffPane(w, h, x0 int) string {
 	lines = append(lines, m.st.border.Render(strings.Repeat("─", w)))
 
 	diffLines, at := m.renderDiff(f, f.Rows, w, true)
-	avail := h - len(lines)
+	avail := max(0, h-len(lines)) // a small window may have no room below the head
 	maxScroll := max(0, len(diffLines)-avail)
 	m.scroll = clamp(m.scroll, 0, maxScroll)
 	end := min(len(diffLines), m.scroll+avail)

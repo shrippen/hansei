@@ -223,3 +223,32 @@ func TestFindingBatchKeepsItsRule(t *testing.T) {
 		t.Errorf("rule %q, stored:\n%s", sum.Rule, raw)
 	}
 }
+
+// An action that reports an error and starts nothing must leave the batch as it was: a
+// suggestion stays open, feedback does not leave the batch waiting for an AI run.
+func TestFailedActionChangesNothing(t *testing.T) {
+	s, dir, gate := openGated(t)
+	gate <- struct{}{}
+	sum, _ := s.Task(TaskInput{Instruction: "Secrets"})
+	wait(t, s, sum.ID)
+	s.store.Lock()
+	b, _ := s.store.Get(sum.ID)
+	b.Suggestions = []batch.Suggestion{{ID: "s1", Text: "Kein Restic", Status: batch.SuggestionOpen}}
+	thread := len(b.Thread)
+	s.store.Unlock()
+	breakStore(t, dir)
+
+	if _, err := s.Suggestion(sum.ID, "s1", true); err == nil {
+		t.Error("accepting a suggestion reported no error")
+	}
+	if _, err := s.Feedback(FeedbackInput{Batch: sum.ID, Scope: "batch", Text: "Borg"}); err == nil {
+		t.Error("feedback reported no error")
+	}
+	v, _ := s.Batch(sum.ID)
+	if v.Suggestions[0].Status != batch.SuggestionOpen {
+		t.Errorf("suggestion is %s, want open", v.Suggestions[0].Status)
+	}
+	if v.Revising || len(v.Thread) != thread {
+		t.Errorf("revising = %v, %d messages, want %d", v.Revising, len(v.Thread), thread)
+	}
+}

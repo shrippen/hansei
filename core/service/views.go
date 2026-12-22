@@ -275,7 +275,7 @@ type FeedbackInput struct {
 
 // Event is pushed to subscribers when something changes.
 type Event struct {
-	Kind  string `json:"kind"` // batch, progress, ai, toast, vault, settings
+	Kind  string `json:"kind"` // one of the event kinds below
 	Batch string `json:"batch,omitempty"`
 	Text  string `json:"text,omitempty"`
 	Path  string `json:"path,omitempty"` // toast about a written file: offers undo
@@ -287,7 +287,7 @@ const (
 	EventProgress = "progress"
 	EventAI       = "ai"
 	EventToast    = "toast"
-	EventError    = "error" // something was not saved; stays until you act
+	EventError    = "error" // something was not saved; front ends show it until it is dismissed
 	EventVault    = "vault"
 	EventSettings = "settings"
 	EventUsage    = "usage" // live token use of a running batch, JSON batch.Usage in Text
