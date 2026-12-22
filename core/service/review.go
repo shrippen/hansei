@@ -468,7 +468,7 @@ func (s *Service) EditHunk(id, path, hunk, text string) (FileSummary, error) {
 		}
 		return h.NewLines
 	})
-	return s.addOwn(b, f, content, []ownEdit{{from: target.NewStart, to: target.NewStart + len(target.NewLines), lines: len(replaced), hunk: hunk}})
+	return s.addOwn(b, f, content, &ownEdit{hunk: *target, lines: len(replaced)})
 }
 
 // EditFile replaces the whole proposal with your own content (the TUI's $EDITOR).
@@ -482,18 +482,18 @@ func (s *Service) EditFile(id, path, content string) (FileSummary, error) {
 	if err := s.editable(b, f); err != nil {
 		return FileSummary{}, err
 	}
-	return s.addOwn(b, f, content, ownEdits(f.Latest().Content, content))
+	return s.addOwn(b, f, content, nil)
 }
 
-// addOwn makes your content the current version; edits says what it replaces in the
-// last one.
-func (s *Service) addOwn(b *batch.Batch, f *batch.File, content string, edits []ownEdit) (FileSummary, error) {
+// addOwn makes your content the current version; edit is the change it
+// replaces, nil for the whole note.
+func (s *Service) addOwn(b *batch.Batch, f *batch.File, content string, edit *ownEdit) (FileSummary, error) {
 	if content == f.Latest().Content {
 		return s.fileSummary(f), nil
 	}
 	before := f.Diff()
 	f.AddVersion(batch.Version{Content: content, Author: batch.AuthorUser, Created: s.opts.Now()})
-	decideOwn(f, before, edits)
+	decideOwn(f, before, edit)
 	b.Updated = s.opts.Now()
 	if err := s.save(b); err != nil {
 		return FileSummary{}, err

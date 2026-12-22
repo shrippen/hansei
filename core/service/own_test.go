@@ -89,16 +89,17 @@ func TestEditDecidesOnlyItself(t *testing.T) {
 	}
 }
 
-// The same for the whole proposal in your editor.
-func TestEditFileDecidesOnlyYours(t *testing.T) {
+// Editing the whole proposal in your editor decides nothing: what is new stays open.
+func TestEditFileDecidesNothing(t *testing.T) {
 	for _, c := range []struct{ name, offer, text, want string }{
 		{"change", ownOffer, strings.Replace(ownOffer, "ZWEI", "meins", 1), "pending pending pending"},
-		{"far away", "# A\neins\n\n# B\nzwei\n\n# C\nDREI\n", "# A\nmeins\n\n# B\nzwei\n\n# C\nDREI\n", "accepted pending"},
+		{"far away", "# A\neins\n\n# B\nzwei\n\n# C\nDREI\n", "# A\nmeins\n\n# B\nzwei\n\n# C\nDREI\n", "pending pending"},
+		{"typo in an added line", "# A\neins\nleuft hier\n\n# B\nzwei\n\n# C\ndrei\n", "# A\neins\nläuft hier\n\n# B\nzwei\n\n# C\ndrei\n", "pending"},
 		{"around a deletion", "# A\neins\n\nzwei\n\n# C\ndrei\n", "# A\neins!\nzwei!\n\n# C\ndrei\n", "pending"},
 		{"partly back", "# A\nKURZ\n\n# C\ndrei\n", "# A\neins\n\n# C\ndrei\n", "pending"},
 		{"taken out, not back", "# A\nKURZ\n\n# C\ndrei\n", "# A\n\n# C\ndrei\n", "pending"},
 		{"elsewhere", ownOffer, strings.Replace(ownOffer, "# C", "# Meins", 1), "pending pending pending"},
-		{"new line", ownOffer, "oben\n" + ownOffer, "accepted pending pending pending"},
+		{"new line", ownOffer, "oben\n" + ownOffer, "pending pending pending pending"},
 		{"taken out", ownOffer, strings.Replace(ownOffer, "ZWEI", "zwei", 1), "pending pending"},
 		{"inside", "# A\nEINS\nzusatz\n\n# B\nzwei\n\n# C\ndrei\n", "# A\nEINS\nmeins\nzusatz\n\n# B\nzwei\n\n# C\ndrei\n", "pending"},
 		{"part of it", "# A\nEINS\nzusatz\n\n# B\nzwei\n\n# C\ndrei\n", "# A\nmeins\nzusatz\n\n# B\nzwei\n\n# C\ndrei\n", "pending"},
@@ -215,7 +216,7 @@ func TestEditAcceptsNothingElse(t *testing.T) {
 		}
 
 		f.AddVersion(batch.Version{Content: with(func(h diff.Hunk) []string { return h.NewLines })})
-		decideOwn(f, before, []ownEdit{{from: target.NewStart, to: target.NewStart + len(target.NewLines), lines: len(lines), hunk: target.ID}})
+		decideOwn(f, before, &ownEdit{hunk: target, lines: len(lines)})
 		got := f.Diff().Apply(func(h diff.Hunk) bool { return f.Decision(h.ID) == batch.Accepted })
 		if want := with(func(h diff.Hunk) []string { return h.OldLines }); got != want && got != base {
 			t.Fatalf("base %q, offer %q, own %q: accepted %q, want %q", base, offer, own, got, want)
@@ -223,45 +224,25 @@ func TestEditAcceptsNothingElse(t *testing.T) {
 	}
 }
 
-// However you edit the whole proposal: rejecting what is open afterwards leaves no line of the
-// AI (capitals) in the note, and none of yours is missing that only the AI took out.
-func TestEditFileAcceptsNothingOfTheAI(t *testing.T) {
-	rnd := rand.New(rand.NewSource(1))
-	mix := func(lines []string, letters string) []string {
-		var out []string
-		for _, l := range lines {
-			switch rnd.Intn(5) {
-			case 0: // taken out
-			case 1:
-				out = append(out, string(letters[rnd.Intn(len(letters))]))
-			case 2:
-				out = append(out, l, string(letters[rnd.Intn(len(letters))]))
-			default:
-				out = append(out, l)
-			}
+// A decision made before the edit stays with its change.
+func TestEditFileKeepsDecisions(t *testing.T) {
+	s, id, full := propose(t, ownBase, ownOffer)
+	hs := hunks(t, s, id)
+	for i, d := range []string{"accepted", "rejected"} {
+		if _, err := s.Decide(id, ownNote, hs[i].ID, d, ""); err != nil {
+			t.Fatal(err)
 		}
-		return out
 	}
-	text := func(lines []string) string { return strings.Join(lines, "\n") + "\n" }
-	for _, note := range []string{"abcabcabc", "abcdefghi"} { // equal lines, and each line once
-		for range 20000 {
-			base := strings.Split(note, "")
-			offer := mix(base, "ABC")
-			f := &batch.File{Base: text(base), BaseHash: vault.Hash(text(base))}
-			f.AddVersion(batch.Version{Content: text(offer)})
-			before, own := f.Diff(), text(mix(offer, "abcx"))
-			f.AddVersion(batch.Version{Content: own})
-			decideOwn(f, before, ownEdits(text(offer), own))
-			got := f.Diff().Apply(func(h diff.Hunk) bool { return f.Decision(h.ID) == batch.Accepted })
-			lost := ""
-			for _, l := range base {
-				if note == "abcdefghi" && !strings.Contains(text(offer), l) && !strings.Contains(got, l) {
-					lost += l
-				}
-			}
-			if strings.ContainsAny(got, "ABC") || lost != "" {
-				t.Fatalf("offer %q, own %q: written %q, lost %q", text(offer), own, got, lost)
-			}
-		}
+	if _, err := s.EditFile(id, ownNote, "oben\n"+strings.Replace(ownOffer, "DREI", "meins", 1)); err != nil {
+		t.Fatal(err)
+	}
+	if got := states(t, s, id); got != "pending accepted rejected pending" {
+		t.Errorf("states %q", got)
+	}
+	if _, err := s.DecideFile(id, ownNote, "rejected"); err != nil {
+		t.Fatal(err)
+	}
+	if got := content(t, full); got != strings.Replace(ownBase, "eins", "EINS", 1) {
+		t.Errorf("note %q", got)
 	}
 }
