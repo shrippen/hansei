@@ -84,6 +84,9 @@ func legacyBatch(dir, name string, read ReadFunc) (*Batch, error) {
 		rel, _ := filepath.Rel(dir, strings.TrimSuffix(p, legacyProposed))
 		rel = filepath.ToSlash(rel)
 		base, exists, err := read(rel)
+		if err != nil || exists {
+			b.Sources = append(b.Sources, rel) // the old tool read it, also if it is left out here
+		}
 		if err != nil {
 			continue
 		}
@@ -98,9 +101,6 @@ func legacyBatch(dir, name string, read ReadFunc) (*Batch, error) {
 		f.BaseHash = vault.Hash(base)
 		f.AddVersion(Version{Content: string(content), Author: AuthorImport, Note: "review-queue"})
 		b.Files = append(b.Files, f)
-		if exists {
-			b.Sources = append(b.Sources, rel) // all there is to know about what the old tool read
-		}
 		legacyComments(b, strings.TrimSuffix(p, legacyProposed)+legacyReview, rel)
 	}
 	return b, nil

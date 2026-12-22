@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"git.arianw.de/shrippen/hansei/core/agent"
 	"git.arianw.de/shrippen/hansei/core/andon"
+	"git.arianw.de/shrippen/hansei/core/batch"
 	"git.arianw.de/shrippen/hansei/core/config"
 	"git.arianw.de/shrippen/hansei/core/llm"
 	"git.arianw.de/shrippen/hansei/core/rules"
@@ -297,46 +299,110 @@ func TestRuleSources(t *testing.T) {
 
 // Taking back a new note leaves the conversation: Hansei removed it, nobody moved it.
 func TestUndoneKeepsContext(t *testing.T) {
+	for name, addition := range map[string]bool{"written once": false, "with an addition": true} {
+		t.Run(name, func(t *testing.T) {
+			got := after(t, device, func(s *Service, id string) {
+				if _, err := s.DecideFile(id, newNote, "accepted"); err != nil {
+					t.Fatal(err)
+				}
+				b, _ := s.store.Get(id)
+				b.Sources = append(b.Sources, newNote) // the AI read it in a later round
+				if addition {
+					written := secretLine + "\n"
+					s.addProposals(b, []agent.Proposal{{Path: newNote, Base: written, Content: written + "Mehr.\n", Exists: true}}, batch.AuthorAI, "")
+				}
+				if _, err := s.UndoBatch(id); err != nil {
+					t.Fatal(err)
+				}
+			}, "Weiter")
+			if !strings.Contains(got, asked) {
+				t.Errorf("sent %s", got)
+			}
+		})
+	}
+}
+
+// A note of the batch itself was sent with it, whoever proposed the change. Once it is moved
+// away, nothing of it goes out again.
+func TestMovedBatchNote(t *testing.T) {
+	const own = "Nur für mich"
+	move := func(s *Service, note string) {
+		t.Helper()
+		if err := os.Rename(filepath.Join(s.cfg.Vault, note), filepath.Join(s.cfg.Vault, "Tagebuch", filepath.Base(note))); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	s, sent := openCloud(t)
+	b, err := s.FromFinding(string(rules.Codename), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	move(s, nextcloud)
+	if _, err := s.Feedback(FeedbackInput{Batch: b.ID, Text: "Weiter"}); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, s, b.ID)
+	if got := (*sent)[0]; strings.Contains(got, quoted) {
+		t.Errorf("code names: sent %s", got)
+	}
+
 	got := after(t, device, func(s *Service, id string) {
 		if _, err := s.DecideFile(id, newNote, "accepted"); err != nil {
 			t.Fatal(err)
 		}
 		b, _ := s.store.Get(id)
-		b.Sources = append(b.Sources, newNote) // the AI read it in a later round
-		if _, err := s.UndoFile(id, newNote); err != nil {
-			t.Fatal(err)
-		}
+		b.AddMessage(batch.Message{Role: batch.AuthorAI, Text: own + "?", Question: true}) // seen in current_note
+		move(s, newNote)
 	}, "Weiter")
-	if !strings.Contains(got, asked) {
-		t.Errorf("sent %s", got)
+	if strings.Contains(got, own) {
+		t.Errorf("written note: sent %s", got)
 	}
 }
 
-// An imported proposal goes to the AI as long as its own notes may: nothing is known about
-// what the old tool read.
+// An imported proposal goes to the AI as long as all notes the old tool worked on may, also
+// those the import left out: it may quote them.
 func TestImportFeedback(t *testing.T) {
 	const proposed = "NAS im Studio, neu."
-	for localOnly, want := range map[string]bool{dienste: true, "IT/Geräte": false} {
-		s, sent := openCloud(t, localOnly)
-		queue := t.TempDir()
-		file := filepath.Join(queue, "batch-a-geraete", device+".proposed")
-		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(file, []byte(proposed+"\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		s.cfg.ImportQueue = queue
-		if n, err := s.Import(); n != 1 || err != nil {
-			t.Fatal(n, err)
-		}
-		id := s.store.All()[0].ID
-		if _, err := s.Feedback(FeedbackInput{Batch: id, Text: "Kürzer"}); err != nil {
-			t.Fatal(err)
-		}
-		wait(t, s, id)
-		if got := (*sent)[0]; strings.Contains(got, proposed) != want {
-			t.Errorf("%s: sent %s", localOnly, got)
-		}
+	cases := map[string]struct {
+		localOnly string
+		beside    string // another proposal in the same folder
+		want      bool
+	}{
+		"free":            {dienste, "", true},
+		"local only":      {"IT/Geräte", "", false},
+		"blocked beside":  {dienste, "Tagebuch/2026-09-20.md", false},
+		"unchanged there": {dienste, nextcloud, false},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			s, sent := openCloud(t, c.localOnly)
+			queue := t.TempDir()
+			put := func(note, content string) {
+				file := filepath.Join(queue, "batch-a-geraete", note+".proposed")
+				if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			put(device, proposed+"\n")
+			if c.beside != "" {
+				put(c.beside, testvault.Files[c.beside])
+			}
+			s.cfg.ImportQueue = queue
+			if n, err := s.Import(); n != 1 || err != nil {
+				t.Fatal(n, err)
+			}
+			id := s.store.All()[0].ID
+			if _, err := s.Feedback(FeedbackInput{Batch: id, Text: "Kürzer"}); err != nil {
+				t.Fatal(err)
+			}
+			wait(t, s, id)
+			if got := (*sent)[0]; strings.Contains(got, proposed) != c.want {
+				t.Errorf("sent %s", got)
+			}
+		})
 	}
 }

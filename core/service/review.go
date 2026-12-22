@@ -642,10 +642,10 @@ func (s *Service) undo(f *batch.File) error {
 		return err
 	}
 
-	f.Journal, f.Status = e.Follows, batch.FileUndone
+	f.Journal, f.Status, f.Exists = e.Follows, batch.FileUndone, e.Existed
 	if s.written(f) {
 		f.Status = batch.FileOpen
-		f.Base, f.BaseHash, f.Exists = e.Before, vault.Hash(e.Before), e.Existed
+		f.Base, f.BaseHash = e.Before, vault.Hash(e.Before)
 		f.Decisions, f.Reasons = map[string]batch.Decision{}, nil
 	}
 	if (open || f.Status == batch.FileOpen) && wanted != f.Latest().Content {

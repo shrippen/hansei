@@ -153,15 +153,14 @@ func (r *run) draws(b *batch.Batch) bool {
 	if b.Sources == nil && !r.env.Provider.Local() {
 		return true
 	}
+	paths := slices.Clone(b.Sources) // plus the notes of the batch: each round sends them
 	for _, f := range b.Files {
-		if r.withheld(f.Path) {
-			return true
-		}
+		paths = append(paths, f.Path)
 	}
-	return slices.ContainsFunc(b.Sources, func(p string) bool {
+	return slices.ContainsFunc(paths, func(p string) bool {
 		f, ok := b.File(p)
-		removed := ok && !f.Exists && f.Status != batch.FileApplied // a new note you took back, not a moved one
-		return r.withheld(p) || !removed && r.gone(p)
+		unwritten := ok && !f.Exists && f.Status != batch.FileApplied // a new note, not written or taken back
+		return r.withheld(p) || !unwritten && r.gone(p)
 	})
 }
 
