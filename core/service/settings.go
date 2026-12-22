@@ -23,7 +23,7 @@ const (
 )
 
 // Settings returns the editable settings with the top-level folders of the vault.
-func (s *Service) Settings() SettingsView {
+func (s *Service) Settings() (SettingsView, error) {
 	sv := SettingsView{Vault: s.cfg.Vault, Allow: s.cfg.Allow, Block: s.cfg.Block, LocalOnly: s.cfg.LocalOnly,
 		Provider: s.cfg.Provider, Providers: s.providerViews(), Style: string(s.cfg.Style),
 		MaxBatchFiles: s.cfg.MaxBatchFiles, ReviewDays: s.cfg.Checks.ReviewDays, ReviewField: s.cfg.Checks.ReviewField,
@@ -39,7 +39,7 @@ func (s *Service) Settings() SettingsView {
 		sv.Rulebooks = []config.Rulebook{}
 	}
 	sv.Folders = s.folderTree("", 0)
-	return sv
+	return sv, nil
 }
 
 // folderTree lists folders up to folderDepth levels. Blocked folders appear, but nothing
@@ -146,7 +146,7 @@ func (s *Service) SetSettings(p SettingsPatch) (SettingsView, error) {
 	s.report = nil // checks may have changed
 	s.repMu.Unlock()
 	s.publish(Event{Kind: EventSettings})
-	return s.Settings(), nil
+	return s.Settings()
 }
 
 // CheckProvider sends a tiny request to a provider and lists its models, so a wrong key or a
@@ -253,9 +253,9 @@ func (s *Service) writeStatusNote() {
 		}
 	}
 	s.store.Unlock()
-	rep := s.Findings(false)
+	rep := s.findings(false)
 	var b strings.Builder
 	fmt.Fprintf(&b, "---\nhansei_review: %d\nhansei_feedback: %d\nhansei_done: %d\nhansei_conformity: %.2f\nhansei_updated: %s\n---\n# %s\n",
 		review, feedback, done, rep.Conformity, s.opts.Now().Format("2006-01-02T15:04:05Z07:00"), i18n.T(s.lang, "statusNoteTitle"))
-	_ = s.vault.Write(s.cfg.StatusNote, b.String())
+	s.raise(s.vault.Write(s.cfg.StatusNote, b.String()))
 }

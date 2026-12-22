@@ -192,6 +192,8 @@ type Batch struct {
 	ImportDir   string       `json:"importDir,omitempty"`
 	Found       []Found      `json:"found,omitempty"`
 	Rule        string       `json:"rule,omitempty"` // rule ID for batches built from findings
+
+	SaveError error `json:"-"` // why the last save failed; nil once a save worked
 }
 
 // NewID returns a sortable unique ID, e.g. "20260927-1412-3fa9".

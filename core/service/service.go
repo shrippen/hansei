@@ -70,9 +70,10 @@ type Service struct {
 	provMu    sync.Mutex
 	providers map[string]llm.Provider
 
-	subMu sync.Mutex
-	subs  map[int]chan Event
-	subN  int
+	subMu  sync.Mutex
+	subs   map[int]chan Event
+	subN   int
+	missed []Event // errors nobody listened to yet, e.g. while starting
 
 	runMu   sync.Mutex
 	running map[string]context.CancelFunc
@@ -130,7 +131,8 @@ func (s *Service) load() error {
 	}
 	s.recoverRuns()
 	if s.cfg.ImportQueue != "" {
-		_, _ = s.Import()
+		_, err := s.Import()
+		s.raise(err)
 	}
 	return nil
 }
@@ -148,7 +150,7 @@ func (s *Service) recoverRuns() {
 			b.Error = i18n.T(s.lang, "interrupted")
 		}
 		b.Revising, b.Progress = false, ""
-		_ = s.store.Save(b)
+		s.raise(s.save(b))
 	}
 }
 
@@ -193,8 +195,12 @@ func (s *Service) Subscribe() (<-chan Event, func()) {
 	defer s.subMu.Unlock()
 	s.subN++
 	id := s.subN
-	ch := make(chan Event, subscriberQ)
+	ch := make(chan Event, max(subscriberQ, len(s.missed)))
 	s.subs[id] = ch
+	for _, e := range s.missed {
+		ch <- e
+	}
+	s.missed = nil
 	return ch, func() {
 		s.subMu.Lock()
 		defer s.subMu.Unlock()
@@ -209,6 +215,10 @@ func (s *Service) Subscribe() (<-chan Event, func()) {
 func (s *Service) publish(e Event) {
 	s.subMu.Lock()
 	defer s.subMu.Unlock()
+	if e.Kind == EventError && len(s.subs) == 0 {
+		s.missed = append(s.missed, e)
+		return
+	}
 	for _, ch := range s.subs {
 		select {
 		case ch <- e:
@@ -218,6 +228,40 @@ func (s *Service) publish(e Event) {
 }
 
 func (s *Service) toast(text string) { s.publish(Event{Kind: EventToast, Text: text}) }
+
+// save stores a batch; the error says which one is only in memory. The front ends load the
+// batch again to show that, also when the call itself fails. The store lock must be held.
+func (s *Service) save(b *batch.Batch) error {
+	if s.store.Save(b) == nil {
+		return nil
+	}
+	s.publish(Event{Kind: EventBatch, Batch: b.ID})
+	return errors.New(s.unsaved(b))
+}
+
+// unsaved is the text for a batch whose last save failed, "" for a saved one.
+func (s *Service) unsaved(b *batch.Batch) string {
+	if b.SaveError == nil {
+		return ""
+	}
+	return i18n.T(s.lang, "saveFailed", b.Title, b.SaveError)
+}
+
+// raise tells the front ends about an error that no caller waits for, e.g. after an AI run.
+func (s *Service) raise(err error) {
+	if err == nil {
+		return
+	}
+	s.publish(Event{Kind: EventError, Text: err.Error()})
+}
+
+// reportHistory reports a daily history (streak, conformity) that was not saved.
+func (s *Service) reportHistory(err error) {
+	if err == nil {
+		return
+	}
+	s.raise(errors.New(i18n.T(s.lang, "historyFailed", err)))
+}
 
 // rescan refreshes the vault index when it is older than rescanAfter.
 func (s *Service) rescan(force bool) {
@@ -232,7 +276,7 @@ func (s *Service) rescan(force bool) {
 }
 
 // Status returns the header information.
-func (s *Service) Status() StatusView {
+func (s *Service) Status() (StatusView, error) {
 	s.rescan(false)
 	s.runMu.Lock()
 	running := len(s.running)
@@ -241,7 +285,7 @@ func (s *Service) Status() StatusView {
 		Version: s.opts.Version, Vault: s.cfg.Vault, VaultName: filepath.Base(s.cfg.Vault), Allowed: s.cfg.Allow, Blocked: s.cfg.Block, Scopes: s.scopes(),
 		Notes: len(s.vault.Notes()), Scanned: s.vault.Scanned(), Provider: s.cfg.Provider,
 		Providers: s.providerViews(), Style: string(s.cfg.Style), Lang: s.lang, Demo: s.opts.Demo, Running: running,
-	}
+	}, nil
 }
 
 // scopes lists folders of allowed notes up to scopeDepth levels, e.g. IT, IT/Dienste, IT/Dienste/Regis.

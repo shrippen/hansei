@@ -32,6 +32,12 @@ const (
 
 // Task starts an AI run that builds a new batch. It returns at once; progress arrives as events.
 func (s *Service) Task(in TaskInput) (BatchSummary, error) {
+	return s.task(in, batch.Batch{Source: batch.SourceAI})
+}
+
+// task is Task for a batch with a known origin: b brings the source and, if known, title,
+// topic and rule. They are part of the first save.
+func (s *Service) task(in TaskInput, origin batch.Batch) (BatchSummary, error) {
 	instruction := strings.TrimSpace(in.Instruction)
 	if instruction == "" {
 		return BatchSummary{}, errors.New("empty task")
@@ -46,8 +52,12 @@ func (s *Service) Task(in TaskInput) (BatchSummary, error) {
 	}
 
 	now := s.opts.Now()
-	b := &batch.Batch{ID: batch.NewID(), Title: shortTitle(instruction), Instruction: instruction, Scope: scope,
-		Source: batch.SourceAI, Provider: prov.Name(), Status: batch.StatusWorking, Created: now, Updated: now}
+	b := &origin
+	b.ID, b.Instruction, b.Scope, b.Provider = batch.NewID(), instruction, scope, prov.Name()
+	b.Status, b.Created, b.Updated = batch.StatusWorking, now, now
+	if b.Title == "" {
+		b.Title = shortTitle(instruction)
+	}
 	s.store.Lock()
 	err = s.store.Put(b)
 	sum := s.summary(b)
@@ -165,7 +175,7 @@ func (s *Service) start(id string, fn func(ctx context.Context)) {
 }
 
 // Cancel stops a running AI task of a batch.
-func (s *Service) Cancel(id string) { s.cancel(id) }
+func (s *Service) Cancel(id string) error { s.cancel(id); return nil }
 
 func (s *Service) cancel(id string) {
 	s.runMu.Lock()
@@ -210,7 +220,7 @@ func (s *Service) finishCreate(id string, prov llm.Provider, out agent.Outcome, 
 			b.Error = i18n.T(s.lang, "failed", runErr.Error())
 		}
 	}
-	_ = s.store.Save(b)
+	s.raise(s.save(b))
 	s.publish(Event{Kind: EventBatch, Batch: b.ID})
 }
 
@@ -291,7 +301,7 @@ func (s *Service) Feedback(in FeedbackInput) (batch.Message, error) {
 		b.Status = batch.StatusReview
 	}
 	s.suggestFromRepeats(b, msg)
-	if err := s.store.Save(b); err != nil {
+	if err := s.save(b); err != nil {
 		s.store.Unlock()
 		return msg, err
 	}
@@ -310,7 +320,8 @@ func (s *Service) Feedback(in FeedbackInput) (batch.Message, error) {
 	})
 
 	if in.Remember {
-		_, _ = s.RuleBatch(b.ID, text)
+		_, err := s.RuleBatch(b.ID, text)
+		s.raise(err)
 	}
 	return msg, nil
 }
@@ -359,7 +370,7 @@ func (s *Service) endRevision(id string, prov llm.Provider, out agent.Outcome, r
 	if s.finished(b) {
 		b.Status = batch.StatusDone
 	}
-	_ = s.store.Save(b)
+	s.raise(s.save(b))
 	s.publish(Event{Kind: EventBatch, Batch: b.ID})
 }
 
@@ -445,10 +456,14 @@ func (s *Service) Suggestion(id, sid string, accept bool) (BatchSummary, error) 
 			b.Suggestions[i].Status = batch.SuggestionAccepted
 		}
 	}
-	_ = s.store.Save(b)
-	s.store.Unlock()
 	if text == "" {
+		s.store.Unlock()
 		return BatchSummary{}, errors.New("unknown suggestion")
+	}
+	err = s.save(b)
+	s.store.Unlock()
+	if err != nil {
+		return BatchSummary{}, err
 	}
 	if !accept {
 		s.publish(Event{Kind: EventBatch, Batch: id})
@@ -478,18 +493,8 @@ func (s *Service) RuleBatch(fromBatch, text string) (BatchSummary, error) {
 	if file == "" {
 		return BatchSummary{}, errors.New(i18n.T(s.lang, "noRulebook"))
 	}
-	sum, err := s.Task(TaskInput{Instruction: i18n.T(s.lang, "ruleTask", file, text), Scope: []string{path.Dir(file)}, Provider: provider})
-	if err != nil {
-		return sum, err
-	}
-	s.store.Lock()
-	if nb, err := s.store.Get(sum.ID); err == nil {
-		nb.Source, nb.Title, nb.Topic = batch.SourceRule, i18n.T(s.lang, "ruleTitle"), "Regeln"
-		_ = s.store.Save(nb)
-		sum = s.summary(nb)
-	}
-	s.store.Unlock()
-	return sum, nil
+	return s.task(TaskInput{Instruction: i18n.T(s.lang, "ruleTask", file, text), Scope: []string{path.Dir(file)}, Provider: provider},
+		batch.Batch{Source: batch.SourceRule, Title: i18n.T(s.lang, "ruleTitle"), Topic: "Regeln"})
 }
 
 // ruleFile picks the first editable rulebook note for the folders.
@@ -553,13 +558,15 @@ func inFolders(p string, scope, fallback []string) bool {
 }
 
 // Findings runs the checks (cached for a few seconds).
-func (s *Service) Findings(refresh bool) FindingsView {
+func (s *Service) Findings(refresh bool) (FindingsView, error) { return s.findings(refresh), nil }
+
+func (s *Service) findings(refresh bool) FindingsView {
 	s.rescan(refresh)
 	s.repMu.Lock()
 	if s.report == nil || refresh || s.opts.Now().Sub(s.report.Checked) > findingsKeep {
 		rep := rules.Check(s.vault, s.cfg, s.opts.Now())
 		s.report = &rep
-		_ = s.stats.Conformity(s.opts.Now(), rep.Conformity)
+		s.reportHistory(s.stats.Conformity(s.opts.Now(), rep.Conformity))
 	}
 	rep := *s.report
 	s.repMu.Unlock()
@@ -592,7 +599,7 @@ func (s *Service) ruleTitles() map[string]string {
 // FromFinding builds a batch for all findings of one rule: code names with a known
 // replacement are fixed without AI, everything else goes to the AI.
 func (s *Service) FromFinding(rule string, provider string) (BatchSummary, error) {
-	rep := s.Findings(true)
+	rep := s.findings(true)
 	var found []rules.Finding
 	for _, f := range rep.Findings {
 		if string(f.Rule) == rule {
@@ -619,18 +626,9 @@ func (s *Service) FromFinding(rule string, provider string) (BatchSummary, error
 		scope = append(scope, p)
 	}
 	sort.Strings(scope)
-	sum, err := s.Task(TaskInput{Instruction: i18n.T(s.lang, "findingTask", i18n.T(s.lang, "rule."+rule), list.String()), Scope: scope, Provider: provider})
-	if err != nil {
-		return sum, err
-	}
-	s.store.Lock()
-	if b, err := s.store.Get(sum.ID); err == nil {
-		b.Rule, b.Topic = rule, i18n.T(s.lang, "rule."+rule)
-		_ = s.store.Save(b)
-		sum = s.summary(b)
-	}
-	s.store.Unlock()
-	return sum, nil
+	title := i18n.T(s.lang, "rule."+rule)
+	return s.task(TaskInput{Instruction: i18n.T(s.lang, "findingTask", title, list.String()), Scope: scope, Provider: provider},
+		batch.Batch{Source: batch.SourceAI, Rule: rule, Topic: title})
 }
 
 // codenameBatch replaces code names that have a configured replacement. ok=false if none has one.
@@ -727,8 +725,8 @@ func (s *Service) Import() (int, error) {
 }
 
 // Home returns the start page data.
-func (s *Service) Home() HomeView {
-	fv := s.Findings(false)
+func (s *Service) Home() (HomeView, error) {
+	fv := s.findings(false)
 	h := HomeView{Findings: fv.Summary, Titles: fv.Titles, Notes: fv.Notes, Open: fv.Open, Checked: fv.Checked}
 	h.Stats = s.stats.Summary(s.opts.Now(), fv.Conformity)
 	if h.Stats.Spark == nil {
@@ -750,7 +748,7 @@ func (s *Service) Home() HomeView {
 			h.Next = &sum
 		}
 	}
-	return h
+	return h, nil
 }
 
 // copyBatch makes a snapshot for an AI run, so the run never races with your decisions.

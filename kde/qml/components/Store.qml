@@ -195,6 +195,9 @@ QtObject {
                     applicationWindow().toast(text)
                 }
                 break
+            case "error":
+                applicationWindow().toast(text)
+                break
             case "settings":
                 store.refresh()
                 store.settingsChanged()

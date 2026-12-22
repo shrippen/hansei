@@ -51,14 +51,14 @@ var Methods = map[string]handler{
 	"hello": func(service.API, json.RawMessage) (any, error) {
 		return map[string]any{"protocol": Version, "name": "hansei"}, nil
 	},
-	"status": func(a service.API, _ json.RawMessage) (any, error) { return a.Status(), nil },
-	"home":   func(a service.API, _ json.RawMessage) (any, error) { return a.Home(), nil },
+	"status": func(a service.API, _ json.RawMessage) (any, error) { return a.Status() },
+	"home":   func(a service.API, _ json.RawMessage) (any, error) { return a.Home() },
 	"findings": with(func(a service.API, p struct {
 		Refresh bool `json:"refresh"`
 	}) (any, error) {
-		return a.Findings(p.Refresh), nil
+		return a.Findings(p.Refresh)
 	}),
-	"batches": func(a service.API, _ json.RawMessage) (any, error) { return a.Batches(), nil },
+	"batches": func(a service.API, _ json.RawMessage) (any, error) { return a.Batches() },
 	"batch":   with(func(a service.API, p idParams) (any, error) { return a.Batch(p.ID) }),
 	"file": with(func(a service.API, p fileParams) (any, error) {
 		return a.File(p.ID, p.Path, p.Mode, p.Context, p.Reveal)
@@ -79,13 +79,10 @@ var Methods = map[string]handler{
 	"journal": with(func(a service.API, p struct {
 		Limit int `json:"limit"`
 	}) (any, error) {
-		return a.Journal(p.Limit), nil
+		return a.Journal(p.Limit)
 	}),
-	"discard": with(func(a service.API, p idParams) (any, error) { return ok{true}, a.Discard(p.ID) }),
-	"cancel": with(func(a service.API, p idParams) (any, error) {
-		a.Cancel(p.ID)
-		return ok{true}, nil
-	}),
+	"discard":    with(func(a service.API, p idParams) (any, error) { return ok{true}, a.Discard(p.ID) }),
+	"cancel":     with(func(a service.API, p idParams) (any, error) { return ok{true}, a.Cancel(p.ID) }),
 	"task":       with(func(a service.API, p service.TaskInput) (any, error) { return a.Task(p) }),
 	"estimate":   with(func(a service.API, p service.TaskInput) (any, error) { return a.Estimate(p) }),
 	"feedback":   with(func(a service.API, p service.FeedbackInput) (any, error) { return a.Feedback(p) }),
@@ -107,7 +104,7 @@ var Methods = map[string]handler{
 		n, err := a.Import()
 		return map[string]int{"imported": n}, err
 	},
-	"settings": func(a service.API, _ json.RawMessage) (any, error) { return a.Settings(), nil },
+	"settings": func(a service.API, _ json.RawMessage) (any, error) { return a.Settings() },
 	"checkProvider": with(func(a service.API, p struct {
 		Name string `json:"name"`
 	}) (any, error) {

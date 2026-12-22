@@ -31,6 +31,8 @@ var catalog = map[string][2]string{ // key → {de, en}
 	"changedSince":     {"%s wurde nach dem Schreiben geändert, Rückgängig würde das überschreiben.", "%s changed after it was written; undo would overwrite that."},
 	"interrupted":      {"Unterbrochen (Hansei wurde beendet).", "Interrupted (Hansei was closed)."},
 	"failed":           {"KI-Lauf fehlgeschlagen: %s", "AI run failed: %s"},
+	"saveFailed":       {"Der letzte Stand von „%s“ wurde nicht gespeichert und geht bei einem Neustart verloren: %v", "The latest state of “%s” was not saved and will be lost on a restart: %v"},
+	"historyFailed":    {"Verlauf nicht gespeichert: %v", "History not saved: %v"},
 	"noProposal":       {"Die KI hat keine Änderung vorgeschlagen.", "The AI proposed no changes."},
 	"regenerate":       {"Bitte diese Änderung neu vorschlagen.", "Please propose this change again."},
 	"ruleTask":         {"Nimm diese Konvention knapp als eine Zeile in %s auf, im passenden Abschnitt: %s", "Add this convention as one short line to %s, in the fitting section: %s"},

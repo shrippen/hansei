@@ -5,10 +5,10 @@ import "git.arianw.de/shrippen/hansei/core/batch"
 // API is what every front end uses. *Service implements it in-process; rpc.Client
 // implements it over the daemon's socket. Keep both in sync with rpc.Methods.
 type API interface {
-	Status() StatusView
-	Home() HomeView
-	Findings(refresh bool) FindingsView
-	Batches() []BatchSummary
+	Status() (StatusView, error)
+	Home() (HomeView, error)
+	Findings(refresh bool) (FindingsView, error)
+	Batches() ([]BatchSummary, error)
 	Batch(id string) (BatchView, error)
 	File(id, path, mode string, context int, reveal bool) (FileView, error)
 	Compare(id, path string, from, to int, mode string, context int) (CompareView, error)
@@ -20,9 +20,9 @@ type API interface {
 	Reopen(id, path string) (FileSummary, error)
 	UndoFile(id, path string) (FileSummary, error)
 	UndoBatch(id string) (BatchSummary, error)
-	Journal(limit int) []JournalView
+	Journal(limit int) ([]JournalView, error)
 	Discard(id string) error
-	Cancel(id string)
+	Cancel(id string) error
 	Task(in TaskInput) (BatchSummary, error)
 	Estimate(in TaskInput) (Estimate, error)
 	Feedback(in FeedbackInput) (batch.Message, error)
@@ -30,7 +30,7 @@ type API interface {
 	Suggestion(id, sid string, accept bool) (BatchSummary, error)
 	FromFinding(rule, provider string) (BatchSummary, error)
 	Import() (int, error)
-	Settings() SettingsView
+	Settings() (SettingsView, error)
 	SetSettings(p SettingsPatch) (SettingsView, error)
 	SetKey(provider, key string) error
 	CheckProvider(name string) ProviderCheck

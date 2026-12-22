@@ -141,7 +141,10 @@ func cmdTUI() error {
 			defer srv.Close()
 		}
 	}
-	st := api.Status()
+	st, err := api.Status()
+	if err != nil {
+		return err
+	}
 	return tui.Run(api, st.Lang, st.Style)
 }
 
@@ -183,7 +186,10 @@ func serve(svc *service.Service, socket string, idle time.Duration) error {
 		case err := <-errc:
 			return err
 		case <-tick.C:
-			if idle > 0 && srv.Idle() > idle && svc.Status().Running == 0 {
+			if idle <= 0 || srv.Idle() <= idle {
+				continue
+			}
+			if st, err := svc.Status(); err == nil && st.Running == 0 {
 				return srv.Close()
 			}
 		}
@@ -228,7 +234,10 @@ func cmdFindings(args []string) error {
 		return err
 	}
 	defer closeFn()
-	rep := api.Findings(true)
+	rep, err := api.Findings(true)
+	if err != nil {
+		return err
+	}
 	if *asJSON {
 		return printJSON(rep)
 	}
@@ -293,7 +302,10 @@ func cmdBatches(args []string) error {
 		return err
 	}
 	defer closeFn()
-	list := api.Batches()
+	list, err := api.Batches()
+	if err != nil {
+		return err
+	}
 	if *asJSON {
 		return printJSON(list)
 	}
@@ -334,7 +346,11 @@ func cmdImport() error {
 	if err != nil {
 		return err
 	}
-	fmt.Println(i18n.T(api.Status().Lang, "importSummary"), n)
+	st, err := api.Status()
+	if err != nil {
+		return err
+	}
+	fmt.Println(i18n.T(st.Lang, "importSummary"), n)
 	return nil
 }
 

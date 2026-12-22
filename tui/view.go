@@ -306,6 +306,12 @@ func (m *Model) viewDiffPane(w, h, x0 int) string {
 	}
 	head := title + strings.Repeat(" ", max(1, w-lipgloss.Width(title)-lipgloss.Width(info))) + m.st.dim.Render(info)
 	lines := []string{head}
+	// A failed run or a batch that was not saved stays visible while you review.
+	if m.batch.Error != "" {
+		for _, l := range wrap("✗ "+m.batch.Error, w) {
+			lines = append(lines, m.st.chipFail.Render(l))
+		}
+	}
 	lines = append(lines, m.questionLines(w)...)
 	// The rule behind a change (i) sits in a box above the diff.
 	if m.rule != nil {

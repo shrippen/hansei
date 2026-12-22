@@ -173,26 +173,23 @@ func (cl *Client) Subscribe() (<-chan service.Event, func()) {
 	}
 }
 
-// get is call for methods whose errors the API does not return.
-func get[T any](cl *Client, method string, params any) T {
-	var out T
-	_ = cl.call(method, params, &out)
-	return out
-}
-
 func fetch[T any](cl *Client, method string, params any) (T, error) {
 	var out T
 	err := cl.call(method, params, &out)
 	return out, err
 }
 
-func (cl *Client) Status() service.StatusView { return get[service.StatusView](cl, "status", nil) }
-func (cl *Client) Home() service.HomeView     { return get[service.HomeView](cl, "home", nil) }
-func (cl *Client) Findings(refresh bool) service.FindingsView {
-	return get[service.FindingsView](cl, "findings", map[string]bool{"refresh": refresh})
+func (cl *Client) Status() (service.StatusView, error) {
+	return fetch[service.StatusView](cl, "status", nil)
 }
-func (cl *Client) Batches() []service.BatchSummary {
-	return get[[]service.BatchSummary](cl, "batches", nil)
+func (cl *Client) Home() (service.HomeView, error) {
+	return fetch[service.HomeView](cl, "home", nil)
+}
+func (cl *Client) Findings(refresh bool) (service.FindingsView, error) {
+	return fetch[service.FindingsView](cl, "findings", map[string]bool{"refresh": refresh})
+}
+func (cl *Client) Batches() ([]service.BatchSummary, error) {
+	return fetch[[]service.BatchSummary](cl, "batches", nil)
 }
 func (cl *Client) Batch(id string) (service.BatchView, error) {
 	return fetch[service.BatchView](cl, "batch", idParams{id})
@@ -227,11 +224,11 @@ func (cl *Client) UndoFile(id, path string) (service.FileSummary, error) {
 func (cl *Client) UndoBatch(id string) (service.BatchSummary, error) {
 	return fetch[service.BatchSummary](cl, "undoBatch", idParams{id})
 }
-func (cl *Client) Journal(limit int) []service.JournalView {
-	return get[[]service.JournalView](cl, "journal", map[string]int{"limit": limit})
+func (cl *Client) Journal(limit int) ([]service.JournalView, error) {
+	return fetch[[]service.JournalView](cl, "journal", map[string]int{"limit": limit})
 }
 func (cl *Client) Discard(id string) error { return cl.call("discard", idParams{id}, nil) }
-func (cl *Client) Cancel(id string)        { _ = cl.call("cancel", idParams{id}, nil) }
+func (cl *Client) Cancel(id string) error  { return cl.call("cancel", idParams{id}, nil) }
 func (cl *Client) Task(in service.TaskInput) (service.BatchSummary, error) {
 	return fetch[service.BatchSummary](cl, "task", in)
 }
@@ -254,8 +251,8 @@ func (cl *Client) Import() (int, error) {
 	out, err := fetch[map[string]int](cl, "import", nil)
 	return out["imported"], err
 }
-func (cl *Client) Settings() service.SettingsView {
-	return get[service.SettingsView](cl, "settings", nil)
+func (cl *Client) Settings() (service.SettingsView, error) {
+	return fetch[service.SettingsView](cl, "settings", nil)
 }
 func (cl *Client) SetSettings(p service.SettingsPatch) (service.SettingsView, error) {
 	return fetch[service.SettingsView](cl, "setSettings", p)
@@ -264,7 +261,11 @@ func (cl *Client) SetKey(provider, key string) error {
 	return cl.call("setKey", map[string]string{"provider": provider, "key": key}, nil)
 }
 func (cl *Client) CheckProvider(name string) service.ProviderCheck {
-	return get[service.ProviderCheck](cl, "checkProvider", map[string]string{"name": name})
+	out, err := fetch[service.ProviderCheck](cl, "checkProvider", map[string]string{"name": name})
+	if err != nil {
+		return service.ProviderCheck{Message: err.Error(), Models: []string{}}
+	}
+	return out
 }
 func (cl *Client) RuleSection(ref string) (service.RuleSectionView, error) {
 	return fetch[service.RuleSectionView](cl, "ruleSection", map[string]string{"ref": ref})

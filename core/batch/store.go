@@ -81,14 +81,24 @@ func (s *Store) All() []*Batch {
 	return out
 }
 
-// Put adds or replaces a batch and saves it.
+// Put saves a batch and adds it; a batch that cannot be saved is not added.
 func (s *Store) Put(b *Batch) error {
+	if err := s.Save(b); err != nil {
+		return err
+	}
 	s.batches[b.ID] = b
-	return s.save(b)
+	return nil
 }
 
-// Save writes a batch atomically.
-func (s *Store) save(b *Batch) error {
+// Save persists a batch the caller modified under the lock. The batch remembers whether
+// that worked, so every view of it can say so.
+func (s *Store) Save(b *Batch) error {
+	b.SaveError = s.write(b)
+	return b.SaveError
+}
+
+// write stores a batch atomically.
+func (s *Store) write(b *Batch) error {
 	raw, err := json.MarshalIndent(b, "", " ")
 	if err != nil {
 		return err
@@ -100,9 +110,6 @@ func (s *Store) save(b *Batch) error {
 	}
 	return os.Rename(tmp, path)
 }
-
-// Save persists a batch the caller modified under the lock.
-func (s *Store) Save(b *Batch) error { return s.save(b) }
 
 func safeName(id string) string {
 	return strings.Map(func(r rune) rune {

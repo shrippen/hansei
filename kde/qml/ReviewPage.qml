@@ -445,6 +445,17 @@ Kirigami.Page {
                 Timer { id: noticeTimer; interval: 8000; onTriggered: notice.text = "" }
             }
 
+            // A failed run or a batch that was not saved stays visible while you review.
+            Kirigami.InlineMessage {
+                KanteMessageSkin { message: parent }
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.largeSpacing
+                Layout.bottomMargin: 0
+                visible: page.file !== null && page.batch !== null && !!page.batch.error
+                type: Kirigami.MessageType.Error
+                text: page.batch ? (page.batch.error || "") : ""
+            }
+
             // Open questions of the AI come first, each answered right here (Ctrl+Enter sends).
             QQC2.Control {
                 visible: page.questions.length > 0

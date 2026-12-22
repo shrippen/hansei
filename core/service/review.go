@@ -25,7 +25,7 @@ var (
 )
 
 // Batches lists all batches, newest first.
-func (s *Service) Batches() []BatchSummary {
+func (s *Service) Batches() ([]BatchSummary, error) {
 	s.store.Lock()
 	defer s.store.Unlock()
 	all := s.store.All()
@@ -33,7 +33,7 @@ func (s *Service) Batches() []BatchSummary {
 	for _, b := range all {
 		out = append(out, s.summary(b))
 	}
-	return out
+	return out, nil
 }
 
 // Batch returns one batch with its thread.
@@ -60,7 +60,7 @@ func (s *Service) summary(b *batch.Batch) BatchSummary {
 	s.runMu.Unlock()
 	sum := BatchSummary{
 		ID: b.ID, Title: b.Title, Topic: b.Topic, Status: string(b.Status), Column: string(b.Column()), Source: string(b.Source),
-		Provider: b.Provider, Progress: b.Progress, Error: b.Error, Counts: b.Counts(), Questions: b.OpenQuestions(), Found: len(b.Found),
+		Provider: b.Provider, Progress: b.Progress, Error: s.batchError(b), Counts: b.Counts(), Questions: b.OpenQuestions(), Found: len(b.Found),
 		Revising: b.Revising, Running: running, Created: b.Created, Updated: b.Updated, Usage: b.Usage, Rule: b.Rule,
 		Files: []FileSummary{},
 	}
@@ -68,6 +68,15 @@ func (s *Service) summary(b *batch.Batch) BatchSummary {
 		sum.Files = append(sum.Files, s.fileSummary(f))
 	}
 	return sum
+}
+
+// batchError is what the front ends show on a batch: why the AI run failed and whether the
+// batch is only in memory.
+func (s *Service) batchError(b *batch.Batch) string {
+	if unsaved := s.unsaved(b); unsaved != "" {
+		return strings.TrimPrefix(b.Error+" · "+unsaved, " · ")
+	}
+	return b.Error
 }
 
 func (s *Service) fileSummary(f *batch.File) FileSummary {
@@ -278,7 +287,7 @@ func (s *Service) Decide(id, path, hunk, decision, reason string) (DecideResult,
 		delete(f.Reasons, hunk)
 	}
 	if before == batch.Pending && d != batch.Pending {
-		_ = s.stats.Reviewed(s.opts.Now(), 1)
+		s.reportHistory(s.stats.Reviewed(s.opts.Now(), 1))
 	}
 	return s.afterDecision(b, f)
 }
@@ -302,7 +311,7 @@ func (s *Service) DecideFile(id, path, decision string) (DecideResult, error) {
 		f.Decide(h.ID, batch.Decision(decision))
 		n++
 	}
-	_ = s.stats.Reviewed(s.opts.Now(), n)
+	s.reportHistory(s.stats.Reviewed(s.opts.Now(), n))
 	return s.afterDecision(b, f)
 }
 
@@ -327,7 +336,9 @@ func (s *Service) afterDecision(b *batch.Batch, f *batch.File) (DecideResult, er
 	if f.Open() == 0 {
 		written, err := s.apply(b, f)
 		if err != nil {
-			_ = s.store.Save(b)
+			if saveErr := s.save(b); saveErr != nil {
+				err = fmt.Errorf("%w · %w", err, saveErr)
+			}
 			return res, err
 		}
 		res.Written = written
@@ -343,7 +354,7 @@ func (s *Service) afterDecision(b *batch.Batch, f *batch.File) (DecideResult, er
 		b.Status = batch.StatusDone
 		res.Done = true
 	}
-	if err := s.store.Save(b); err != nil {
+	if err := s.save(b); err != nil {
 		return res, err
 	}
 	res.File = s.fileSummary(f)
@@ -485,7 +496,7 @@ func (s *Service) addVersion(b *batch.Batch, f *batch.File, content string, auth
 		}
 	}
 	b.Updated = s.opts.Now()
-	if err := s.store.Save(b); err != nil {
+	if err := s.save(b); err != nil {
 		return FileSummary{}, err
 	}
 	s.publish(Event{Kind: EventBatch, Batch: b.ID})
@@ -508,7 +519,7 @@ func (s *Service) SetVersion(id, path string, n int) (FileSummary, error) {
 	}
 	f.Current = n - 1
 	b.Updated = s.opts.Now()
-	if err := s.store.Save(b); err != nil {
+	if err := s.save(b); err != nil {
 		return FileSummary{}, err
 	}
 	s.publish(Event{Kind: EventBatch, Batch: b.ID})
@@ -535,7 +546,7 @@ func (s *Service) Reopen(id, path string) (FileSummary, error) {
 	f.Decisions = map[string]batch.Decision{}
 	b.Status = batch.StatusReview
 	b.Updated = s.opts.Now()
-	if err := s.store.Save(b); err != nil {
+	if err := s.save(b); err != nil {
 		return FileSummary{}, err
 	}
 	s.publish(Event{Kind: EventBatch, Batch: b.ID})
@@ -555,7 +566,7 @@ func (s *Service) UndoFile(id, path string) (FileSummary, error) {
 	}
 	b.Status = batch.StatusReview
 	b.Updated = s.opts.Now()
-	if err := s.store.Save(b); err != nil {
+	if err := s.save(b); err != nil {
 		return FileSummary{}, err
 	}
 	s.publish(Event{Kind: EventBatch, Batch: b.ID})
@@ -582,7 +593,7 @@ func (s *Service) UndoBatch(id string) (BatchSummary, error) {
 	}
 	b.Status = batch.StatusReview
 	b.Updated = s.opts.Now()
-	if err := s.store.Save(b); err != nil {
+	if err := s.save(b); err != nil {
 		return BatchSummary{}, err
 	}
 	s.publish(Event{Kind: EventBatch, Batch: b.ID})
@@ -624,7 +635,7 @@ func (s *Service) undo(b *batch.Batch, f *batch.File) error {
 }
 
 // Journal lists recent writes.
-func (s *Service) Journal(limit int) []JournalView {
+func (s *Service) Journal(limit int) ([]JournalView, error) {
 	out := []JournalView{}
 	for _, e := range s.journal.List(limit) {
 		r := diff.Compare(e.Before, e.After)
@@ -636,7 +647,7 @@ func (s *Service) Journal(limit int) []JournalView {
 		out = append(out, JournalView{ID: e.ID, Batch: e.Batch, Title: e.Title, Path: e.Path, Time: e.Time,
 			Undone: e.Undone, New: !e.Existed, Added: added, Removed: removed})
 	}
-	return out
+	return out, nil
 }
 
 // JournalDiff shows what one write changed (secrets masked).
@@ -663,7 +674,7 @@ func (s *Service) Discard(id string) error {
 	}
 	b.Status = batch.StatusDiscarded
 	b.Updated = s.opts.Now()
-	if err := s.store.Save(b); err != nil {
+	if err := s.save(b); err != nil {
 		return err
 	}
 	s.publish(Event{Kind: EventBatch, Batch: b.ID})

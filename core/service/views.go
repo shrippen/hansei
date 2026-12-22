@@ -287,6 +287,7 @@ const (
 	EventProgress = "progress"
 	EventAI       = "ai"
 	EventToast    = "toast"
+	EventError    = "error" // something was not saved; stays until you act
 	EventVault    = "vault"
 	EventSettings = "settings"
 	EventUsage    = "usage" // live token use of a running batch, JSON batch.Usage in Text

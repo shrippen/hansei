@@ -42,6 +42,7 @@ var texts = map[string][2]string{
 	"openN":              {"%d offen", "%d open"},
 	"agoMin":             {"vor %d min", "%d min ago"},
 	"agoHour":            {"vor %d Std.", "%d h ago"},
+	"disconnected":       {"Verbindung zum Hansei-Dienst verloren", "Connection to the Hansei service lost"},
 	"agoDay":             {"vor %d Tagen", "%d days ago"},
 	"checked":            {"geprüft %s", "checked %s"},
 	"answerHint":         {"F antwortet der KI", "F answers the AI"},

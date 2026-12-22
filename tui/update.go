@@ -111,6 +111,9 @@ func (m *Model) onEvent(e service.Event) tea.Cmd {
 	case service.EventToast:
 		m.setToast(e.Text)
 		return nil
+	case service.EventError:
+		m.err = e.Text
+		return nil
 	case service.EventUsage:
 		m.liveUsage(e)
 		return nil
@@ -486,8 +489,7 @@ func (m *Model) onReviewKey(key string) tea.Cmd {
 	case "y", "Y":
 		return m.answerSuggestion(key == "y")
 	case "c":
-		id := m.batchID
-		return func() tea.Msg { m.api.Cancel(id); return nil }
+		return m.cancel(m.batchID)
 	case "i":
 		return m.loadRule()
 	case "O":
@@ -811,8 +813,7 @@ func (m *Model) onBoardKey(key string) tea.Cmd {
 		}
 	case "c":
 		if c := m.selectedCard(cols); c != nil && c.id != "" {
-			id := c.id
-			return func() tea.Msg { m.api.Cancel(id); return nil }
+			return m.cancel(c.id)
 		}
 	}
 	return nil
@@ -833,7 +834,7 @@ func (m *Model) onJournalKey(key string) tea.Cmd {
 			if _, err := m.api.UndoFile(e.Batch, e.Path); err != nil {
 				return errMsg{err}
 			}
-			return journalMsg(m.api.Journal(200))
+			return m.loadJournal()()
 		}
 	case "U":
 		if m.ji < len(m.journal) {
@@ -952,7 +953,7 @@ func (m *Model) onTaskKey(k tea.KeyMsg) tea.Cmd {
 			if _, err := m.api.Task(in); err != nil {
 				return errMsg{err}
 			}
-			return batchesMsg(m.api.Batches())
+			return m.loadBatches()()
 		}
 	}
 	// The folder list: j/k to move, space to pick; a folder covers its sub folders.

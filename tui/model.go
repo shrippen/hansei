@@ -3,6 +3,7 @@
 package tui
 
 import (
+	"errors"
 	"time"
 
 	"github.com/charmbracelet/bubbles/textarea"
@@ -183,7 +184,7 @@ func (m *Model) waitEvent() tea.Cmd {
 	return func() tea.Msg {
 		e, ok := <-ch
 		if !ok {
-			return nil
+			return errMsg{errors.New(m.t("disconnected"))}
 		}
 		return eventMsg(e)
 	}
@@ -194,15 +195,26 @@ func tickCmd() tea.Cmd {
 }
 
 func (m *Model) loadStatus() tea.Cmd {
-	return func() tea.Msg { return statusMsg(m.api.Status()) }
+	return load(m.api.Status, func(v service.StatusView) tea.Msg { return statusMsg(v) })
 }
 
 func (m *Model) loadHome() tea.Cmd {
-	return func() tea.Msg { return homeMsg(m.api.Home()) }
+	return load(m.api.Home, func(v service.HomeView) tea.Msg { return homeMsg(v) })
 }
 
 func (m *Model) loadBatches() tea.Cmd {
-	return func() tea.Msg { return batchesMsg(m.api.Batches()) }
+	return load(m.api.Batches, func(v []service.BatchSummary) tea.Msg { return batchesMsg(v) })
+}
+
+// load asks the core in the background and shows an error instead of an empty screen.
+func load[T any](get func() (T, error), msg func(T) tea.Msg) tea.Cmd {
+	return func() tea.Msg {
+		v, err := get()
+		if err != nil {
+			return errMsg{err}
+		}
+		return msg(v)
+	}
 }
 
 func (m *Model) loadBatch(id string) tea.Cmd {
@@ -233,11 +245,21 @@ func (m *Model) loadFile() tea.Cmd {
 }
 
 func (m *Model) loadJournal() tea.Cmd {
-	return func() tea.Msg { return journalMsg(m.api.Journal(200)) }
+	return load(func() ([]service.JournalView, error) { return m.api.Journal(200) },
+		func(v []service.JournalView) tea.Msg { return journalMsg(v) })
 }
 
 func (m *Model) loadSettings() tea.Cmd {
-	return func() tea.Msg { return settingsMsg(m.api.Settings()) }
+	return load(m.api.Settings, func(v service.SettingsView) tea.Msg { return settingsMsg(v) })
+}
+
+func (m *Model) cancel(id string) tea.Cmd {
+	return func() tea.Msg {
+		if err := m.api.Cancel(id); err != nil {
+			return errMsg{err}
+		}
+		return nil
+	}
 }
 
 func (m *Model) fail(err error) tea.Msg { return errMsg{err} }

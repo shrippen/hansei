@@ -63,7 +63,8 @@ func (m *Model) onClick(x, y int) tea.Cmd {
 // ---------- Start ----------
 
 func (m *Model) loadFindings() tea.Cmd {
-	return func() tea.Msg { return findingsMsg(m.api.Findings(false)) }
+	return load(func() (service.FindingsView, error) { return m.api.Findings(false) },
+		func(v service.FindingsView) tea.Msg { return findingsMsg(v) })
 }
 
 // findingLines lists the findings of one rule under its row.
@@ -273,7 +274,7 @@ func (m *Model) undoBatch(id string) tea.Cmd {
 		if _, err := m.api.UndoBatch(id); err != nil {
 			return errMsg{err}
 		}
-		return journalMsg(m.api.Journal(200))
+		return m.loadJournal()()
 	}
 }
 
