@@ -16,11 +16,12 @@ func TestFoldedNeighbours(t *testing.T) {
 		f.Hunks = append(f.Hunks, service.HunkView{State: "accepted", Folded: true})
 		f.Rows = append(f.Rows, diff.Row{Kind: diff.RowHunk, Hunk: i}, diff.Row{Kind: diff.RowInsert, Hunk: i, NewNo: i + 1})
 	}
+	f.Hunks[1].Feedback = 2 // seen in the shared header
 	f.Folds = [][]int{{}, {0}, {0, 1}, {1}, {1, 2}, {2}}
 
 	m.hunk = 2
 	lines, at := m.renderDiff(f, f.Rows, 80, true)
-	if out := strings.Join(lines, "\n"); !strings.Contains(out, "Änderungen 1–2/3") || !strings.Contains(out, "Änderung 3/3") || len(lines) != 3 {
+	if out := strings.Join(lines, "\n"); !strings.Contains(out, "Änderungen 1–2/3 · ◆2") || !strings.Contains(out, "Änderung 3/3") || len(lines) != 3 {
 		t.Errorf("at 3:\n%s", out)
 	}
 	if at[0] != 0 || at[1] != noHeader || at[2] != 1 {

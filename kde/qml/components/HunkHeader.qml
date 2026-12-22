@@ -18,6 +18,7 @@ QQC2.Control {
     property bool folded: false
     property bool editable: true
     property int group: 1          // folded neighbours shown by this header
+    property int comments: 0       // of all changes this header stands for
     property bool compact: width < Kirigami.Units.gridUnit * 30
 
     signal decide(string decision)
@@ -94,8 +95,8 @@ QQC2.Control {
             }
             KanteChip {
                 interactive: false
-                visible: header.hunk.feedback > 0
-                text: i18np("1 comment", "%1 comments", header.hunk.feedback)
+                visible: header.comments > 0
+                text: i18np("1 comment", "%1 comments", header.comments)
                 chipColor: KanteStyle.infoColor
             }
             KanteChip {

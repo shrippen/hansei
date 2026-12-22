@@ -250,6 +250,7 @@ Item {
                     current: row.r.hunk === root.currentHunk
                     folded: root.collapsed(row.r.hunk)
                     group: row.step.group
+                    comments: root.file.hunks.slice(row.r.hunk, row.r.hunk + Math.max(1, group)).reduce((n, h) => n + h.feedback, 0)
                     editable: root.file.status === "open"
                     onDecide: d => root.decide(hunk.id, d)
                     onReject: root.reject(row.r.hunk)

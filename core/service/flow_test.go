@@ -122,7 +122,7 @@ func TestFolds(t *testing.T) {
 	}
 }
 
-// The views carry it: a decision names the next change, a finished file the next file.
+// The views carry it: a finished file names the next file.
 func TestDecideNamesNext(t *testing.T) {
 	s, _ := open(t)
 	sum, err := s.FromFinding("codename", "")
@@ -140,5 +140,40 @@ func TestDecideNamesNext(t *testing.T) {
 	res, err := s.DecideFile(b.ID, b.First, "accepted")
 	if err != nil || res.NextFile != b.Files[1].Path {
 		t.Errorf("next file = %q, %v; want %s", res.NextFile, err, b.Files[1].Path)
+	}
+}
+
+// threeHunks stores a batch with one file and three changes far apart.
+func threeHunks(t *testing.T, s *Service) *batch.Batch {
+	t.Helper()
+	lines := strings.Split(strings.Repeat("Zeile\n", 40), "\n")
+	base := strings.Join(lines, "\n")
+	for _, at := range []int{2, 20, 37} {
+		lines[at] = "Neu"
+	}
+	f := &batch.File{Path: nextcloud, Base: base, Status: batch.FileOpen, Decisions: map[string]batch.Decision{}}
+	f.AddVersion(batch.Version{Content: strings.Join(lines, "\n"), Author: batch.AuthorAI})
+	b := &batch.Batch{ID: batch.NewID(), Status: batch.StatusReview, Files: []*batch.File{f}}
+	s.store.Lock()
+	defer s.store.Unlock()
+	if err := s.store.Put(b); err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// A decision names the next open change after it, not the first open one of the file.
+func TestDecideNamesNextHunk(t *testing.T) {
+	s, _ := open(t)
+	b := threeHunks(t, s)
+	hunks := b.Files[0].Diff().Hunks
+	res, err := s.Decide(b.ID, b.Files[0].Path, hunks[1].ID, "accepted", "")
+	if err != nil || res.Next != 2 {
+		t.Errorf("after change 2: next %d, %v; want index 2", res.Next, err)
+	}
+	_, _ = s.Decide(b.ID, b.Files[0].Path, hunks[1].ID, "pending", "")
+	res, err = s.Decide(b.ID, b.Files[0].Path, hunks[2].ID, "accepted", "")
+	if err != nil || res.Next != 0 {
+		t.Errorf("after the last change: next %d, %v; want index 0", res.Next, err)
 	}
 }
