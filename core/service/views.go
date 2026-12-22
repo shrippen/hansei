@@ -216,6 +216,7 @@ type JournalView struct {
 	Path    string    `json:"path"`
 	Time    time.Time `json:"time"`
 	Undone  bool      `json:"undone"`
+	Covered bool      `json:"covered"` // a later write of the batch is on top: that one is undone first
 	New     bool      `json:"new"`
 	Added   int       `json:"added"`
 	Removed int       `json:"removed"`

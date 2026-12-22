@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"git.arianw.de/shrippen/hansei/core/batch"
 	"git.arianw.de/shrippen/hansei/core/llm"
 	"git.arianw.de/shrippen/hansei/core/testvault"
 	"git.arianw.de/shrippen/hansei/core/vault"
@@ -68,5 +69,26 @@ func TestHugeNoteIsNotEditable(t *testing.T) {
 	r := newRun(Env{Vault: v, Config: c, Provider: llm.NewScript("s", nil)}, nil, nil)
 	if _, err := r.readNote(context.Background(), []byte(`{"path":"IT/Groß.md"}`)); err == nil {
 		t.Error("huge note was handed to the model for editing")
+	}
+}
+
+// A folder set to local models only after the batch was made: its text stays here.
+func TestReviseLocalOnly(t *testing.T) {
+	const rel = "IT/Anleitungen/Restore.md"
+	c := testvault.New(t)
+	c.LocalOnly = []string{"IT/Anleitungen"}
+	v, _ := vault.Open(c)
+	_ = v.Scan()
+	seen := ""
+	prov := externalProvider{llm.NewScript("ext", func(_ context.Context, req llm.Request, _ llm.CallFunc) (string, error) {
+		seen = req.Prompt
+		return "ok", nil
+	})}
+	b := &batch.Batch{Files: []*batch.File{{Path: rel, Status: batch.FileOpen, Base: "alt", Versions: []batch.Version{{Content: "privater Text"}}}}}
+	if _, err := Revise(context.Background(), Env{Vault: v, Config: c, Provider: prov, Now: time.Now()}, b, batch.Message{Text: "kürzer"}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(seen, "privater Text") || !strings.Contains(seen, rel) {
+		t.Errorf("prompt: %s", seen)
 	}
 }

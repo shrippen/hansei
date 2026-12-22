@@ -235,7 +235,7 @@ func (s *Service) addProposals(b *batch.Batch, props []agent.Proposal, author ba
 		f, ok := b.File(p.Path)
 		changed := diff.Compare(p.Base, p.Content).Changed()
 		if ok && !changed && f.Status == batch.FileOpen {
-			f.Status = f.Settled()
+			f.Status = s.settled(f)
 			continue
 		}
 		if !changed {
