@@ -468,7 +468,7 @@ func (s *Service) EditHunk(id, path, hunk, text string) (FileSummary, error) {
 		}
 		return h.NewLines
 	})
-	return s.addVersion(b, f, content, batch.AuthorUser)
+	return s.addOwn(b, f, content, []ownEdit{{from: target.NewStart, to: target.NewStart + len(target.NewLines), lines: len(replaced), hunk: hunk}})
 }
 
 // EditFile replaces the whole proposal with your own content (the TUI's $EDITOR).
@@ -482,22 +482,18 @@ func (s *Service) EditFile(id, path, content string) (FileSummary, error) {
 	if err := s.editable(b, f); err != nil {
 		return FileSummary{}, err
 	}
-	return s.addVersion(b, f, content, batch.AuthorUser)
+	return s.addOwn(b, f, content, ownEdits(f.Latest().Content, content))
 }
 
-func (s *Service) addVersion(b *batch.Batch, f *batch.File, content string, author batch.Author) (FileSummary, error) {
+// addOwn makes your content the current version; edits says what it replaces in the
+// last one.
+func (s *Service) addOwn(b *batch.Batch, f *batch.File, content string, edits []ownEdit) (FileSummary, error) {
 	if content == f.Latest().Content {
 		return s.fileSummary(f), nil
 	}
-	f.AddVersion(batch.Version{Content: content, Author: author, Created: s.opts.Now()})
-	// Your own edit counts as accepted for the hunks it produces.
-	if author == batch.AuthorUser {
-		for _, h := range f.Diff().Hunks {
-			if f.Decision(h.ID) == batch.Pending {
-				f.Decide(h.ID, batch.Accepted)
-			}
-		}
-	}
+	before := f.Diff()
+	f.AddVersion(batch.Version{Content: content, Author: batch.AuthorUser, Created: s.opts.Now()})
+	decideOwn(f, before, edits)
 	b.Updated = s.opts.Now()
 	if err := s.save(b); err != nil {
 		return FileSummary{}, err
@@ -530,7 +526,8 @@ func (s *Service) SetVersion(id, path string, n int) (FileSummary, error) {
 }
 
 // Reopen puts a decided file back into review: decisions stay, nothing is written yet.
-// It is used after an undo or to change a skipped file.
+// It is used after an undo or to change a skipped file. If you changed the note since, the
+// proposal moves onto your text; if it no longer fits there, the file stays as it is.
 func (s *Service) Reopen(id, path string) (FileSummary, error) {
 	s.store.Lock()
 	defer s.store.Unlock()
@@ -544,6 +541,13 @@ func (s *Service) Reopen(id, path string) (FileSummary, error) {
 	current, exists, err := s.vault.Read(f.Path)
 	if err != nil {
 		return FileSummary{}, err
+	}
+	content, err := s.onto(f, current)
+	if err != nil {
+		return FileSummary{}, err
+	}
+	if last := f.Latest(); content != last.Content {
+		f.AddVersion(batch.Version{Content: content, Author: last.Author, Note: last.Note, Changes: last.Changes, Created: s.opts.Now()})
 	}
 	f.Base, f.BaseHash, f.Exists, f.Status = current, vault.Hash(current), exists, batch.FileOpen
 	f.Decisions = map[string]batch.Decision{}
@@ -642,9 +646,13 @@ func (s *Service) undo(f *batch.File) error {
 		return err
 	}
 
+	// A proposal on top of the written text now stands on the text before it.
+	onTop := open || vault.Hash(e.After) == f.BaseHash
 	f.Journal, f.Status = e.Follows, batch.FileUndone
 	if s.written(f) {
 		f.Status = batch.FileOpen
+	}
+	if onTop || f.Status == batch.FileOpen {
 		f.Base, f.BaseHash, f.Exists = e.Before, vault.Hash(e.Before), e.Existed
 		f.Decisions, f.Reasons = map[string]batch.Decision{}, nil
 	}
@@ -663,10 +671,15 @@ func (s *Service) wanted(f *batch.File, written string) (string, error) {
 	if f.Status != batch.FileOpen {
 		return written, nil
 	}
-	if vault.Hash(written) == f.BaseHash {
+	return s.onto(f, written)
+}
+
+// onto is the whole proposal placed on another text of the note.
+func (s *Service) onto(f *batch.File, text string) (string, error) {
+	if vault.Hash(text) == f.BaseHash {
 		return f.Latest().Content, nil
 	}
-	out, err := f.Diff().Rebase(written, func(diff.Hunk) bool { return true })
+	out, err := f.Diff().Rebase(text, func(diff.Hunk) bool { return true })
 	if err != nil {
 		return "", errors.New(i18n.T(s.lang, "stale", f.Path))
 	}
