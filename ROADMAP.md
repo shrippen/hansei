@@ -83,7 +83,6 @@ Schnittstelle (Einzelheiten in `andon/ROADMAP.md`, Phase 15):
 
 - **andon:** Abgleich Doku ↔ Compose umgesetzt (andon Phase 15), Homelable dort noch offen; Gegenstück hier in
   Phase 05. Abgleich mit Snipe-IT später dort.
-- **KRunner:** „Hansei: Auftrag …“ direkt aus KRunner.
 - **Server/Web:** `hansei serve` (HTTP + WebSocket über dasselbe Protokoll) und eine Web-Oberfläche.
 - **Mehrbenutzer:** nicht geplant, solange der Tresor persönlich ist.
 

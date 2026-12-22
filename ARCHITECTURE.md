@@ -29,7 +29,7 @@ a terminal interface and scripts are its front ends.
 | `kde/src/`, `kde/qml/`, `kde/po/` | The KDE app: the C++ client of the socket, the pages and their components, its translations. `kde/qml/Kante/` is a synced copy of the design system, never edited here. |
 | `cmd/hansei/`, `internal/cli/` | The program `hansei`: daemon, terminal interface and the commands for scripts; the hook for extra commands. |
 | `internal/demo/`, `demo/`, `kde/demo/` | The demo world with a scripted AI, only in a demo build; its start and screenshots. |
-| `contrib/`, `kde/dolphin/`, `scripts/`, `docs/`, `tools/` | systemd units; the Dolphin action; release gate and Kante sync; landing page; the structure check (synced copy). |
+| `contrib/`, `kde/dolphin/`, `kde/krunner/`, `scripts/`, `docs/`, `tools/` | systemd units; the Dolphin action; the KRunner plugin, which only starts the command `hansei auftrag`; release gate and Kante sync; landing page; the structure check (synced copy). |
 
 ## Layers
 

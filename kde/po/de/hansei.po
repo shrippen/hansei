@@ -1587,3 +1587,27 @@ msgstr "von %1 · %2"
 #: qml/components/FindingList.qml
 msgid "Open the compose file"
 msgstr "Compose-Datei öffnen"
+
+#: krunner/hanseirunner.cpp
+msgid "Starts an AI task for your notes; you review every change"
+msgstr "Startet einen KI-Auftrag für deine Notizen; jede Änderung prüfst du selbst"
+
+#: krunner/hanseirunner.cpp
+msgid "Hansei: %1"
+msgstr "Hansei: %1"
+
+#: krunner/hanseirunner.cpp
+msgid "Start an AI task"
+msgstr "KI-Auftrag starten"
+
+#: krunner/hanseirunner.cpp
+msgid "Task not started"
+msgstr "Auftrag nicht gestartet"
+
+#: krunner/hanseirunner.cpp
+msgid "Task started"
+msgstr "Auftrag gestartet"
+
+#: krunner/hanseirunner.cpp
+msgid "The program “hansei” was not found."
+msgstr "Das Programm „hansei“ wurde nicht gefunden."

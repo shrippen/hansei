@@ -43,6 +43,8 @@ Keys: `hansei key set claude` (stdin) or in the settings.
 | | |
 |---|---|
 | `hansei-kde` | the app; `hansei-kde FOLDER` opens a task for that folder (Dolphin: *Review with Hansei…*) |
+| `hansei: TEXT` in KRunner | starts a task; the plugin is built when the KF6 `krunner` package is installed |
+| `hansei auftrag --detach TEXT` | the same for scripts: the daemon does the work and is started if none runs |
 | `hansei` | terminal UI, same keys as the app (`?` for help) |
 | `hansei befunde [--json]` | rule findings, and those of andon |
 | `hansei befunde --batch RULE` | make a batch from the findings of a rule, e.g. `docs.drift` |

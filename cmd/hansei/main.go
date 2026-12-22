@@ -91,7 +91,7 @@ func usage() {
   hansei init --vault PATH [--allow IT] [--block Diary,…]
   hansei befunde [--json]         rule findings without AI, and those of Andon
   hansei befunde --batch RULE     make a batch from the findings of a rule, e.g. docs.drift
-  hansei auftrag [--in IT/Netzwerk,…] [--provider NAME] [--wait] TEXT
+  hansei auftrag [--in IT/Netzwerk,…] [--provider NAME] [--wait | --detach] TEXT
   hansei batches [--json]
   hansei key set NAME             store an API key (or for "andon", "andon-webhook") from stdin in the keyring
   hansei import                   read the old review-queue/ (import_queue in the config)
@@ -272,12 +272,18 @@ func cmdTask(args []string) error {
 	in := fs.String("in", "", "folders in scope, comma separated (default: all allowed)")
 	provider := fs.String("provider", "", "provider name (default from the config)")
 	wait := fs.Bool("wait", false, "wait until the AI finished")
+	detach := fs.Bool("detach", false, "leave the work to the daemon, starting it if none runs")
 	_ = fs.Parse(args)
 	text := strings.TrimSpace(strings.Join(fs.Args(), " "))
 	if text == "" {
 		return errors.New("task text missing")
 	}
 
+	if *detach {
+		if err := ensureDaemon(); err != nil {
+			return err
+		}
+	}
 	api, closeFn, err := connect()
 	if err != nil {
 		return err

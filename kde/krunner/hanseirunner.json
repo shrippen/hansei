@@ -1,0 +1,10 @@
+{
+    "KPlugin": {
+        "Name": "Hansei",
+        "Description": "Start an AI task for your Obsidian notes",
+        "Description[de]": "KI-Auftrag für deine Obsidian-Notizen starten",
+        "Icon": "io.github.shrippen.hansei",
+        "License": "GPL-3.0-or-later",
+        "EnabledByDefault": true
+    }
+}
