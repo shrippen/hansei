@@ -115,9 +115,13 @@ var Methods = map[string]handler{
 	}) (any, error) {
 		return a.RuleSection(p.Ref)
 	}),
-	"journalDiff":   with(func(a service.API, p idParams) (any, error) { return a.JournalDiff(p.ID) }),
-	"setSettings":   with(func(a service.API, p service.SettingsPatch) (any, error) { return a.SetSettings(p) }),
-	"dismissUpdate": func(a service.API, _ json.RawMessage) (any, error) { return ok{true}, a.DismissUpdate() },
+	"journalDiff": with(func(a service.API, p idParams) (any, error) { return a.JournalDiff(p.ID) }),
+	"setSettings": with(func(a service.API, p service.SettingsPatch) (any, error) { return a.SetSettings(p) }),
+	"dismissUpdate": with(func(a service.API, p struct {
+		Version string `json:"version"`
+	}) (any, error) {
+		return ok{true}, a.DismissUpdate(p.Version)
+	}),
 	"setKey": with(func(a service.API, p struct {
 		Provider string `json:"provider"`
 		Key      string `json:"key"`

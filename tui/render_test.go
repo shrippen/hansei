@@ -186,7 +186,7 @@ func TestUpdateLine(t *testing.T) {
 	m := startModel(t)
 	m.home.Update = &update.Release{Version: "9.9.9", URL: "https://example/9.9.9"}
 	m.screen = scrStart
-	if out := render(t, m, "update"); !strings.Contains(out, "9.9.9 ist da: https://example/9.9.9") {
+	if out := render(t, m, "update"); !strings.Contains(out, "9.9.9 ist da · u ausblenden · https://example/9.9.9") {
 		t.Errorf("no hint:\n%s", out)
 	}
 	run(m, m.onStartKey("u"))

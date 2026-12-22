@@ -74,7 +74,7 @@ func TestUpdateHint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DismissUpdate(); err != nil {
+	if err := s.DismissUpdate("0.2.0"); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -101,6 +101,24 @@ func TestUpdateSilent(t *testing.T) {
 	}
 }
 
+// The hint you close is the one you saw, also when the next release came in meanwhile.
+func TestDismissShown(t *testing.T) {
+	r := fakeReleases(t, listed("0.3.0"))
+	c, opts := testvault.New(t), Options{DataDir: t.TempDir(), Version: "0.1.0", UpdateURL: r.url}
+	hinted(t, c, opts)
+	s, err := Open(c, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DismissUpdate("0.2.0"); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if got := hinted(t, c, opts); got != "0.3.0" {
+		t.Errorf("shows %q", got)
+	}
+}
+
 func TestUpdateOff(t *testing.T) {
 	r := fakeReleases(t, listed("0.2.0"))
 	off := testvault.New(t)
@@ -117,6 +135,14 @@ func TestUpdateOff(t *testing.T) {
 		o.opts.DataDir = t.TempDir()
 		if got := hinted(t, o.c, o.opts); got != "" || r.asked.Load() != 0 {
 			t.Errorf("%s: shows %q, asked %d times", name, got, r.asked.Load())
+		}
+		if s, err := Open(o.c, o.opts); err != nil {
+			t.Fatal(err)
+		} else {
+			if v, _ := s.Settings(); v.UpdateOffered != (name == "settings") {
+				t.Errorf("%s: switch offered: %v", name, v.UpdateOffered)
+			}
+			s.Close()
 		}
 		if _, err := os.Stat(o.opts.DataDir + "/" + updateFile); err == nil {
 			t.Errorf("%s: left a file", name)

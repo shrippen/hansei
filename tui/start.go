@@ -70,8 +70,9 @@ func (m *Model) fromFinding(rule string) tea.Cmd {
 }
 
 func (m *Model) dismissUpdate() tea.Cmd {
+	version := m.home.Update.Version
 	return func() tea.Msg {
-		if err := m.api.DismissUpdate(); err != nil {
+		if err := m.api.DismissUpdate(version); err != nil {
 			return errMsg{err}
 		}
 		return m.loadHome()()

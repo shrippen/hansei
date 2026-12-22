@@ -260,7 +260,9 @@ func (cl *Client) SetSettings(p service.SettingsPatch) (service.SettingsView, er
 func (cl *Client) SetKey(provider, key string) error {
 	return cl.call("setKey", map[string]string{"provider": provider, "key": key}, nil)
 }
-func (cl *Client) DismissUpdate() error { return cl.call("dismissUpdate", nil, nil) }
+func (cl *Client) DismissUpdate(version string) error {
+	return cl.call("dismissUpdate", map[string]string{"version": version}, nil)
+}
 func (cl *Client) CheckProvider(name string) service.ProviderCheck {
 	out, err := fetch[service.ProviderCheck](cl, "checkProvider", map[string]string{"name": name})
 	if err != nil {

@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const (
@@ -56,10 +57,15 @@ func Latest(ctx context.Context, url string) (Release, error) {
 		return Release{}, fmt.Errorf("update: %w", err)
 	}
 	r := list.Projects[project]
-	if list.Format != format || !Numbered(r.Version) || !strings.HasPrefix(r.URL, https) {
+	if list.Format != format || !Numbered(r.Version) || !strings.HasPrefix(r.URL, https) || !printable(r.Version+r.URL) {
 		return Release{}, nil
 	}
 	return r, nil
+}
+
+// printable keeps control characters away from the terminal.
+func printable(s string) bool {
+	return strings.IndexFunc(s, func(r rune) bool { return !unicode.IsPrint(r) }) < 0
 }
 
 // Newer reports whether version a is newer than b: parts compare as numbers, missing ones

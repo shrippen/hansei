@@ -36,7 +36,7 @@ func (s *Service) newRelease() *update.Release {
 	s.cfgMu.Lock()
 	off := s.cfg.NoUpdateCheck
 	s.cfgMu.Unlock()
-	if off || !s.updateOffered() || !update.Numbered(s.opts.Version) {
+	if off || !s.updateOffered() {
 		return nil // "dev" has no newer version
 	}
 
@@ -52,8 +52,11 @@ func (s *Service) newRelease() *update.Release {
 	return &m.Latest
 }
 
-// updateOffered is false in the demo, in a store build and with HANSEI_UPDATE_CHECK=0.
-func (s *Service) updateOffered() bool { return s.opts.UpdateURL != "" && !s.opts.Demo }
+// updateOffered is false in the demo, in a store build, with HANSEI_UPDATE_CHECK=0 and in a
+// build without a version: "dev" has no newer one.
+func (s *Service) updateOffered() bool {
+	return s.opts.UpdateURL != "" && !s.opts.Demo && update.Numbered(s.opts.Version)
+}
 
 // askUpdate asks once in the background. The time is saved first: if that fails, nobody asks,
 // or every start would.
@@ -82,12 +85,12 @@ func (s *Service) askUpdate(m updateMemory) {
 	}()
 }
 
-// DismissUpdate hides the hint until the next release.
-func (s *Service) DismissUpdate() error {
+// DismissUpdate hides the hint for the version it showed; the next release shows again.
+func (s *Service) DismissUpdate(version string) error {
 	s.update.mu.Lock()
 	defer s.update.mu.Unlock()
 	m := s.readUpdate()
-	m.Dismissed = m.Latest.Version
+	m.Dismissed = version
 	return s.writeUpdate(m)
 }
 

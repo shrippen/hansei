@@ -14,7 +14,7 @@ KanteCallout {
     text: i18n("You use version %1.", store.status.version || "")
     dismissible: true
     autoHide: false // the core remembers it; the next release shows again
-    onDismissed: store.call("dismissUpdate", {}, () => store.refreshHome())
+    onDismissed: store.call("dismissUpdate", { version: release.version }, () => store.refreshHome())
     Layout.fillWidth: true
 
     KanteToolButton {

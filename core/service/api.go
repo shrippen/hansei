@@ -33,7 +33,7 @@ type API interface {
 	Settings() (SettingsView, error)
 	SetSettings(p SettingsPatch) (SettingsView, error)
 	SetKey(provider, key string) error
-	DismissUpdate() error
+	DismissUpdate(version string) error
 	CheckProvider(name string) ProviderCheck
 	RuleSection(ref string) (RuleSectionView, error)
 	JournalDiff(id string) (CompareView, error)

@@ -35,6 +35,8 @@ func TestLatest(t *testing.T) {
 		{"no entry, before the first release", `{"format":1,"projects":{"andon":{"version":"9","url":"https://x"}}}`, ""},
 		{"unknown format", `{"format":2,"projects":{"hansei":{"version":"0.2.0","url":"https://x"}}}`, ""},
 		{"no https", `{"format":1,"projects":{"hansei":{"version":"0.2.0","url":"javascript:x"}}}`, ""},
+		{"control characters in the version", `{"format":1,"projects":{"hansei":{"version":"0.2.0-\u001b[31mX","url":"https://x"}}}`, ""},
+		{"control characters in the address", `{"format":1,"projects":{"hansei":{"version":"0.2.0","url":"https://x/\u001b]0;evil\u0007"}}}`, ""},
 		{"no version", `{"format":1,"projects":{"hansei":{"version":"\u001b[31m","url":"https://x"}}}`, ""},
 	} {
 		body = c.body
