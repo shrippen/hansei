@@ -211,22 +211,30 @@ func TestAnswerAfterReject(t *testing.T) {
 	}
 }
 
-// With two additions, undo opens the one it took back, whatever became of the later one.
+// addAfter accepts the first addition and has the AI propose the second one.
+func addAfter(t *testing.T, s *Service, id string) {
+	t.Helper()
+	if _, err := s.DecideFile(id, newNote, "accepted"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Feedback(FeedbackInput{Batch: id, Text: "Aus restic"}); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, s, id)
+}
+
+// With two additions, undo offers again what it took back, and what was still open with it.
+// A rejected one does not come back.
 func TestUndoSecondAddition(t *testing.T) {
-	later := map[string]struct {
+	cases := map[string]struct {
 		decision string // on the second addition, "" leaves it open
 		undos    int
-	}{"open": {"", 1}, "rejected": {"rejected", 1}, "accepted": {"accepted", 2}}
-	for name, c := range later {
+		want     string
+	}{"open": {"", 1, thirdText}, "rejected": {"rejected", 1, secondText}, "accepted": {"accepted", 2, thirdText}}
+	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			s, id, full := openAnswered(t)
-			if _, err := s.DecideFile(id, newNote, "accepted"); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := s.Feedback(FeedbackInput{Batch: id, Text: "Aus restic"}); err != nil {
-				t.Fatal(err)
-			}
-			wait(t, s, id)
+			addAfter(t, s, id)
 			if c.decision != "" {
 				if _, err := s.DecideFile(id, newNote, c.decision); err != nil {
 					t.Fatal(err)
@@ -244,8 +252,60 @@ func TestUndoSecondAddition(t *testing.T) {
 			if _, err := s.DecideFile(id, newNote, "accepted"); err != nil {
 				t.Fatal(err)
 			}
-			if got, _ := os.ReadFile(full); string(got) != secondText {
-				t.Errorf("undo opened another change: %q", got)
+			if got, _ := os.ReadFile(full); string(got) != c.want {
+				t.Errorf("note after accepting again %q", got)
+			}
+		})
+	}
+}
+
+// Your own text between the additions is neither lost nor written twice.
+func TestUndoWithOwnText(t *testing.T) {
+	const own = "\n## Eigenes\nMeins.\n"
+	s, id, full := openAnswered(t)
+	if err := os.WriteFile(full, []byte(firstText+own), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DecideFile(id, newNote, "accepted"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UndoFile(id, newNote); err != nil {
+		t.Fatal(err)
+	}
+	v, _ := s.File(id, newNote, "unified", 3, true)
+	if v.Stale || len(v.Hunks) != 1 {
+		t.Errorf("stale %v, %d changes, want only the answer", v.Stale, len(v.Hunks))
+	}
+	if _, err := s.DecideFile(id, newNote, "accepted"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(full); string(got) != secondText+own {
+		t.Errorf("note %q", got)
+	}
+}
+
+// Undoing the batch and opening the note again offers everything, open or accepted before.
+func TestUndoBatchOffersAll(t *testing.T) {
+	for _, decision := range []string{"", "accepted"} {
+		t.Run(decision, func(t *testing.T) {
+			s, id, full := openAnswered(t)
+			addAfter(t, s, id)
+			if decision != "" {
+				if _, err := s.DecideFile(id, newNote, decision); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := s.UndoBatch(id); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.Reopen(id, newNote); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.DecideFile(id, newNote, "accepted"); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := os.ReadFile(full); string(got) != thirdText {
+				t.Errorf("note %q", got)
 			}
 		})
 	}
