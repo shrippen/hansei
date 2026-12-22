@@ -28,6 +28,7 @@ var catalog = map[string][2]string{ // key → {de, en}
 	"undone":           {"%s zurückgesetzt", "%s reverted"},
 	"batchDone":        {"Batch abgeschlossen: %s", "Batch finished: %s"},
 	"stale":            {"%s wurde seit dem Vorschlag geändert und die Änderung passt nicht mehr. Neu vorschlagen lassen.", "%s changed since the proposal and the change no longer fits. Ask for a new proposal."},
+	"staleClosed":      {"%s wurde seit dem Vorschlag geändert und die Änderung passt nicht mehr. Dafür einen neuen Auftrag starten.", "%s changed since the proposal and the change no longer fits. Start a new task for it."},
 	"changedSince":     {"%s wurde nach dem Schreiben geändert, Rückgängig würde das überschreiben.", "%s changed after it was written; undo would overwrite that."},
 	"interrupted":      {"Unterbrochen (Hansei wurde beendet).", "Interrupted (Hansei was closed)."},
 	"failed":           {"KI-Lauf fehlgeschlagen: %s", "AI run failed: %s"},

@@ -525,7 +525,7 @@ func (s *Service) SetVersion(id, path string, n int) (FileSummary, error) {
 	return s.fileSummary(f), nil
 }
 
-// Reopen puts a decided file back into review: decisions stay, nothing is written yet.
+// Reopen puts a decided file back into review, undecided; nothing is written yet.
 // It is used after an undo or to change a skipped file. If you changed the note since, the
 // proposal moves onto your text; if it no longer fits there, the file stays as it is.
 func (s *Service) Reopen(id, path string) (FileSummary, error) {
@@ -544,13 +544,13 @@ func (s *Service) Reopen(id, path string) (FileSummary, error) {
 	}
 	content, err := s.onto(f, current)
 	if err != nil {
-		return FileSummary{}, err
+		return FileSummary{}, errors.New(i18n.T(s.lang, "staleClosed", f.Path))
 	}
 	if last := f.Latest(); content != last.Content {
 		f.AddVersion(batch.Version{Content: content, Author: last.Author, Note: last.Note, Changes: last.Changes, Created: s.opts.Now()})
 	}
 	f.Base, f.BaseHash, f.Exists, f.Status = current, vault.Hash(current), exists, batch.FileOpen
-	f.Decisions = map[string]batch.Decision{}
+	f.Decisions, f.Reasons = map[string]batch.Decision{}, nil
 	b.Status = batch.StatusReview
 	b.Updated = s.opts.Now()
 	if err := s.save(b); err != nil {

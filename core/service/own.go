@@ -2,6 +2,7 @@ package service
 
 import (
 	"slices"
+	"strings"
 
 	"git.arianw.de/shrippen/hansei/core/batch"
 	"git.arianw.de/shrippen/hansei/core/diff"
@@ -22,16 +23,20 @@ func ownEdits(proposal, content string) []ownEdit {
 	return out
 }
 
-// reaches reports whether the edit goes into a change. Beside a change, or where it only
-// deletes lines, does not count.
-func (e ownEdit) reaches(h diff.Hunk) bool {
-	return e.hunk == h.ID || e.from < h.NewStart+len(h.NewLines) && h.NewStart < e.to
+// replaces reports whether nothing of the AI's text for a change is left. If you edited only
+// some of its lines, the rest is still the AI's and needs your decision.
+func (e ownEdit) replaces(h diff.Hunk) bool {
+	start, end := h.NewStart, h.NewStart+len(h.NewLines)
+	if start == end { // it only deletes: there is no line to replace, so edit around the place
+		return e.hunk == h.ID || e.from < start && start < e.to
+	}
+	return e.hunk == h.ID || e.from <= start && end <= e.to
 }
 
 // decideOwn sets the decisions after your own edit: what you wrote counts as accepted, every
-// change you did not touch keeps its state. If an untouched change did not come through at
-// its place (your text ran into it), nobody can tell yours from the AI's: all new changes
-// stay open.
+// change you did not touch keeps its state. If a change is neither replaced nor still there as
+// it was (you edited a part of it or your text ran into it), yours and the AI's are mixed: all
+// new changes stay open.
 //
 //	before:  A pending   B rejected   C pending      you edit A
 //	after:   A' accepted B rejected   C pending
@@ -40,7 +45,7 @@ func decideOwn(f *batch.File, before *diff.Result, edits []ownEdit) {
 	from := make(map[string]string, len(after)) // new ID → the ID it had before
 	mixed := false
 	for _, old := range before.Hunks {
-		if slices.ContainsFunc(edits, func(e ownEdit) bool { return e.reaches(old) }) {
+		if slices.ContainsFunc(edits, func(e ownEdit) bool { return e.replaces(old) }) {
 			continue
 		}
 		want := moved(old, edits)
@@ -59,7 +64,7 @@ func decideOwn(f *batch.File, before *diff.Result, edits []ownEdit) {
 		switch {
 		case kept:
 			states[h.ID], reasons[h.ID] = f.Decision(old), f.Reasons[old]
-		case mixed:
+		case mixed || holdsOffer(h, before, edits):
 			states[h.ID] = batch.Pending
 		default:
 			states[h.ID] = batch.Accepted
@@ -72,6 +77,19 @@ func decideOwn(f *batch.File, before *diff.Result, edits []ownEdit) {
 			f.Reasons[id] = reasons[id]
 		}
 	}
+}
+
+// holdsOffer reports whether a new change still has a line the AI offered, e.g. one you moved.
+// If you edited one change by itself, its whole text is yours.
+func holdsOffer(h diff.Hunk, before *diff.Result, edits []ownEdit) bool {
+	if slices.ContainsFunc(edits, func(e ownEdit) bool { return e.hunk != "" }) {
+		return false
+	}
+	return slices.ContainsFunc(h.NewLines, func(line string) bool {
+		return strings.TrimSpace(line) != "" && slices.ContainsFunc(before.Hunks, func(old diff.Hunk) bool {
+			return slices.Contains(old.NewLines, line)
+		})
+	})
 }
 
 // moved is a change at the line your edits above push it to.

@@ -96,7 +96,9 @@ func TestEditFileDecidesOnlyYours(t *testing.T) {
 		{"elsewhere", ownOffer, strings.Replace(ownOffer, "# C", "# Meins", 1), "pending pending pending"},
 		{"new line", ownOffer, "oben\n" + ownOffer, "accepted pending pending pending"},
 		{"taken out", ownOffer, strings.Replace(ownOffer, "ZWEI", "zwei", 1), "pending pending"},
-		{"inside", "# A\nEINS\nzusatz\n\n# B\nzwei\n\n# C\ndrei\n", "# A\nEINS\nmeins\nzusatz\n\n# B\nzwei\n\n# C\ndrei\n", "accepted"},
+		{"inside", "# A\nEINS\nzusatz\n\n# B\nzwei\n\n# C\ndrei\n", "# A\nEINS\nmeins\nzusatz\n\n# B\nzwei\n\n# C\ndrei\n", "pending"},
+		{"part of it", "# A\nEINS\nzusatz\n\n# B\nzwei\n\n# C\ndrei\n", "# A\nmeins\nzusatz\n\n# B\nzwei\n\n# C\ndrei\n", "pending"},
+		{"falls apart", "# A\nX\nY\nZ\nzwei\n\n# C\ndrei\n", "# A\nX\n\nZ\nzwei\n\n# C\ndrei\n", "pending pending"},
 		{"next to it", ownOffer, strings.Replace(ownOffer, "EINS\n", "EINS\nmeins\n", 1), "pending pending pending"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -130,6 +132,9 @@ func TestEditKeepsEqualChangesApart(t *testing.T) {
 // What you wrote into the note since stays: reviewing again proposes only the AI's changes.
 func TestReopenKeepsYourText(t *testing.T) {
 	s, id, full := propose(t, ownBase, ownOffer)
+	if _, err := s.Decide(id, ownNote, hunks(t, s, id)[0].ID, "rejected", "falsch"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.DecideFile(id, ownNote, "rejected"); err != nil {
 		t.Fatal(err)
 	}
@@ -142,6 +147,9 @@ func TestReopenKeepsYourText(t *testing.T) {
 	}
 	if _, err := s.DecideFile(id, ownNote, "accepted"); err != nil {
 		t.Fatal(err)
+	}
+	if got := hunks(t, s, id)[0].Rejected; got != "" {
+		t.Errorf("accepted, but still rejected for %q", got)
 	}
 	want := "Einleitung\n\n" + ownOffer + "\nvon mir\n"
 	if got := content(t, full); got != want {
@@ -158,8 +166,11 @@ func TestReopenConflict(t *testing.T) {
 	if err := os.WriteFile(full, []byte("# Ganz anders\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Reopen(id, ownNote); err == nil {
+	_, err := s.Reopen(id, ownNote)
+	if err == nil {
 		t.Errorf("opened: %s", states(t, s, id))
+	} else if !strings.Contains(err.Error(), "neuen Auftrag") {
+		t.Errorf("no way on: %v", err)
 	}
 	if f, _ := status(t, s, id); f != batch.FileSkipped {
 		t.Errorf("file %s", f)
@@ -204,6 +215,41 @@ func TestEditAcceptsNothingElse(t *testing.T) {
 		got := f.Diff().Apply(func(h diff.Hunk) bool { return f.Decision(h.ID) == batch.Accepted })
 		if want := with(func(h diff.Hunk) []string { return h.OldLines }); got != want && got != base {
 			t.Fatalf("base %q, offer %q, own %q: accepted %q, want %q", base, offer, own, got, want)
+		}
+	}
+}
+
+// However you edit the whole proposal: rejecting what is open afterwards leaves no line of the
+// AI in the note. Its lines are capitals here.
+func TestEditFileAcceptsNoAILine(t *testing.T) {
+	rnd := rand.New(rand.NewSource(1))
+	mix := func(lines []string, letters string) []string {
+		var out []string
+		for _, l := range lines {
+			switch rnd.Intn(5) {
+			case 0: // taken out
+			case 1:
+				out = append(out, string(letters[rnd.Intn(len(letters))]))
+			case 2:
+				out = append(out, l, string(letters[rnd.Intn(len(letters))]))
+			default:
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	text := func(lines []string) string { return strings.Join(lines, "\n") + "\n" }
+	for range 20000 {
+		base := mix(strings.Split("abcabcabc", ""), "abc")
+		offer := mix(base, "ABC")
+		f := &batch.File{Base: text(base), BaseHash: vault.Hash(text(base))}
+		f.AddVersion(batch.Version{Content: text(offer)})
+		before, own := f.Diff(), text(mix(offer, "abcx"))
+		f.AddVersion(batch.Version{Content: own})
+		decideOwn(f, before, ownEdits(text(offer), own))
+		got := f.Diff().Apply(func(h diff.Hunk) bool { return f.Decision(h.ID) == batch.Accepted })
+		if strings.ContainsAny(got, "ABC") {
+			t.Fatalf("base %q, offer %q, own %q: written %q", text(base), text(offer), own, got)
 		}
 	}
 }
