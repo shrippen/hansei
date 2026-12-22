@@ -304,18 +304,31 @@ func TestYourNoteCounts(t *testing.T) {
 	}
 }
 
-// A rejected new note was never there: a rule from its batch still takes feedback.
-func TestRuleBesideDraft(t *testing.T) {
-	s, sent, id := openAsking(t, device)
-	if _, err := s.DecideFile(id, newNote, "rejected"); err != nil {
-		t.Fatal(err)
+// A rule may quote a new note of its batch before that is written. The rule's batch takes
+// feedback once the note is there, and closes with it.
+func TestRuleFromDraft(t *testing.T) {
+	restrict := map[string]func(t *testing.T, s *Service){
+		"local only": func(t *testing.T, s *Service) {
+			patched(t, s, SettingsPatch{LocalOnly: ptr([]string{"IT/Dienste/Regis"})})
+		},
+		"moved": func(t *testing.T, s *Service) { moveAway(t, s, newNote) },
 	}
-	rule, err := s.RuleBatch(id, "Hostnamen klein")
-	if err != nil {
-		t.Fatal(err)
+	for name, change := range restrict {
+		t.Run(name, func(t *testing.T) {
+			s, sent, id := openAsking(t, device)
+			rule, err := s.RuleBatch(id, "„"+asked+"“: Ja")
+			if err != nil {
+				t.Fatal(err)
+			}
+			wait(t, s, rule.ID)
+			if _, err := s.DecideFile(id, newNote, "accepted"); err != nil {
+				t.Fatal(err)
+			}
+			takes(t, s, sent, rule.ID, asked)
+			change(t, s)
+			refuses(t, s, sent, rule.ID)
+		})
 	}
-	wait(t, s, rule.ID)
-	takes(t, s, sent, rule.ID, "Hostnamen klein")
 }
 
 // Rules without the AI: the notes of the batch still count, the next round sends them.

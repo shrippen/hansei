@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -71,6 +72,18 @@ func TestRefusedFeedbackKeepsText(t *testing.T) {
 	run(m, m.submitInput())
 	run(m, m.openTask())
 	if got := m.task.Value(); got != "Bitte kürzer" {
+		t.Errorf("text %q", got)
+	}
+}
+
+// A second refusal adds to the text that waits, one without text leaves it.
+func TestRefusedTextsAddUp(t *testing.T) {
+	m := openReview(t)
+	for _, text := range []string{"Alte Namen ersetzen", "Bitte kürzer", ""} {
+		m.onError(refusedTask{errors.New("refused"), text})
+	}
+	run(m, m.openTask())
+	if got := m.task.Value(); got != "Alte Namen ersetzen\n\nBitte kürzer" {
 		t.Errorf("text %q", got)
 	}
 }

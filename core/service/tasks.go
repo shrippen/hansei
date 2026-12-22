@@ -558,17 +558,15 @@ func (s *Service) RuleBatch(fromBatch, text string) (BatchSummary, error) {
 		batch.Batch{Source: batch.SourceRule, Title: i18n.T(s.lang, "ruleTitle"), Topic: "Regeln", Sources: sources})
 }
 
-// drawn is what a rule from this batch may quote: all it read and the notes it wrote. Unknown
-// stays unknown.
+// drawn is what a rule from this batch may quote: all it read and its own notes, also those
+// not written yet: they may be later. Unknown stays unknown.
 func drawn(b *batch.Batch) []string {
 	if b.Sources == nil {
 		return nil
 	}
 	out := append([]string{}, b.Sources...)
 	for _, f := range b.Files {
-		if f.Journal != "" {
-			out = append(out, f.Path)
-		}
+		out = append(out, f.Path)
 	}
 	return out
 }

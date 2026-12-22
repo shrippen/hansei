@@ -3,6 +3,7 @@ package tui
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -98,7 +99,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *Model) onError(err error) {
 	var refused refusedTask
 	if errors.As(err, &refused) {
-		m.draft = refused.text
+		m.draft = strings.TrimSpace(m.draft + "\n\n" + refused.text) // an earlier one may still wait
 	}
 	m.err = err.Error()
 	m.setToast("")
