@@ -447,7 +447,6 @@ Kirigami.Page {
 
             FailureMessage {
                 source: page.store
-                here: !page.batch || page.batch.error !== page.store.failure   // the message below says it
                 Layout.fillWidth: true
                 Layout.margins: Kirigami.Units.largeSpacing
                 Layout.bottomMargin: 0
@@ -456,6 +455,9 @@ Kirigami.Page {
             // A failed run or a batch that was not saved stays visible while you review.
             Kirigami.InlineMessage {
                 KanteMessageSkin { message: parent }
+                // The batch says it itself and stops when it is saved: once is enough.
+                readonly property bool twice: visible && page.store.failures.indexOf(text) >= 0
+                onTwiceChanged: if (twice) page.store.failures = page.store.failures.filter(f => f !== text)
                 Layout.fillWidth: true
                 Layout.margins: Kirigami.Units.largeSpacing
                 Layout.bottomMargin: 0

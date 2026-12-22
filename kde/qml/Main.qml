@@ -258,7 +258,7 @@ Kirigami.ApplicationWindow {
             if (!Hansei.connected) {
                 return
             }
-            store.failure = ""
+            store.failures = []
             store.refresh()
             if (pageStack.depth === 0 || root.current === "setup") {
                 root.show(root.current === "setup" ? "start" : root.current)
