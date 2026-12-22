@@ -42,6 +42,10 @@ type Finding struct {
 	Line    int    `json:"line"`
 	Excerpt string `json:"excerpt"` // secrets are always masked
 	Detail  string `json:"detail"`  // e.g. "ZeroNAS→Regis", a missing key, a link target, age in days
+
+	// Only for findings from Andon.
+	ID   string `json:"id,omitempty"`
+	Link string `json:"link,omitempty"` // the compose file, for a stack without a note
 }
 
 // Summary counts findings of one rule.

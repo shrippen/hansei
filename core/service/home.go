@@ -7,7 +7,7 @@ import (
 // Home returns the start page data.
 func (s *Service) Home() (HomeView, error) {
 	fv := s.findings(false)
-	h := HomeView{Findings: fv.Summary, Titles: fv.Titles, Notes: fv.Notes, Open: fv.Open, Checked: fv.Checked}
+	h := HomeView{Findings: fv.Summary, Titles: fv.Titles, Notes: fv.Notes, Open: fv.Open, Checked: fv.Checked, Andon: fv.Andon}
 	h.Stats = s.stats.Summary(s.opts.Now(), fv.Conformity)
 	if h.Stats.Spark == nil {
 		h.Stats.Spark, h.Stats.SparkDays = []float64{}, []string{}

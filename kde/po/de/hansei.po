@@ -1583,3 +1583,7 @@ msgstr "Je Tag seit dem 1., höchstens %1"
 #: qml/StartPage.qml
 msgid "of %1 · %2"
 msgstr "von %1 · %2"
+
+#: qml/components/FindingList.qml
+msgid "Open the compose file"
+msgstr "Compose-Datei öffnen"

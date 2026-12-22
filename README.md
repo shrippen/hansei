@@ -44,7 +44,8 @@ Keys: `hansei key set claude` (stdin) or in the settings.
 |---|---|
 | `hansei-kde` | the app; `hansei-kde FOLDER` opens a task for that folder (Dolphin: *Review with Hansei…*) |
 | `hansei` | terminal UI, same keys as the app (`?` for help) |
-| `hansei befunde [--json]` | rule findings |
+| `hansei befunde [--json]` | rule findings, and those of andon |
+| `hansei befunde --batch RULE` | make a batch from the findings of a rule, e.g. `docs.drift` |
 | `hansei auftrag [--in IT/Netzwerk] [--wait] TEXT` | start a task, e.g. from `contrib/hansei-befunde.timer` |
 | `hansei batches [--json]` | list batches |
 | `hansei import` | read the old `review-queue/` (`import_queue` in the config) |
@@ -52,6 +53,17 @@ Keys: `hansei key set claude` (stdin) or in the settings.
 Keys in the review line: `A` accept · `R` reject (with reason) · `E` edit · `F` feedback ·
 `J/K` next/previous change · `Shift+J/K` file · `Shift+A/X` whole file · `V` version ·
 `Shift+V` history · `M` layout · `U` undo · `Shift+R` propose again · `N` new task · `W` workbench.
+
+andon: Hansei reads what [andon](https://git.arianw.de/shrippen/andon) finds when it compares the notes with the
+compose files (service without a note, dead compose link, …) and turns it into batches:
+
+```yaml
+andon:
+  url: https://andon.example   # ~/.config/hansei/config.yaml, then restart the daemon
+```
+
+`hansei key set andon` stores a read token of andon in the keyring. Hansei asks at most every ten minutes, or when
+you press *Check again*; notes in blocked folders stay out even if andon names them.
 
 AI costs: with a price per provider in the settings, the start page shows the sum of the month. `month_limit`
 (settings, *AI providers*) caps it: from there on Hansei refuses paid runs and stops a running one. Without a

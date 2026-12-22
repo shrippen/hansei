@@ -82,6 +82,10 @@ type Service struct {
 
 	repMu  sync.Mutex
 	report *rules.Report
+
+	docs andonDocs
+	ctx  context.Context // ends with Close
+	stop context.CancelFunc
 }
 
 // Open starts the service for a config. It takes an exclusive lock on the data folder.
@@ -106,6 +110,7 @@ func Open(cfg *config.Config, opts Options) (*Service, error) {
 	s := &Service{cfg: cfg, opts: opts, lang: i18n.Lang(firstNonEmpty(opts.Lang, cfg.Language)), lock: lock,
 		providers: map[string]llm.Provider{}, subs: map[int]chan Event{}, running: map[string]context.CancelCauseFunc{},
 		live: map[string]liveCost{}}
+	s.ctx, s.stop = context.WithCancel(context.Background())
 	if err := s.load(); err != nil {
 		lock.Close()
 		return nil, err
@@ -171,6 +176,7 @@ func takeLock(dir string) (*os.File, error) {
 
 // Close cancels running AI tasks, waits for them and releases the lock.
 func (s *Service) Close() {
+	s.stop()
 	s.runMu.Lock()
 	for _, cancel := range s.running {
 		cancel(nil)

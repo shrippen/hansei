@@ -171,6 +171,14 @@ type FindingsView struct {
 	rules.Report
 	Titles map[string]string `json:"titles"`
 	Open   map[string]string `json:"open"` // rule → ID of an open batch built from it
+	Andon  *AndonView        `json:"andon,omitempty"`
+}
+
+// AndonView says how fresh and complete Andon's findings are; nil when Andon is not used.
+type AndonView struct {
+	Complete bool      `json:"complete"` // false: a finding that is gone may still hold
+	Error    string    `json:"error,omitempty"`
+	Checked  time.Time `json:"checked"`
 }
 
 // HomeView is the start page.
@@ -186,6 +194,7 @@ type HomeView struct {
 	Checked      time.Time         `json:"checked"`
 	Costs        []stats.MonthCost `json:"costs"`      // AI costs of this month, one entry per currency
 	MonthLimit   float64           `json:"monthLimit"` // 0: no limit
+	Andon        *AndonView        `json:"andon,omitempty"`
 }
 
 // Estimate is the expected size of a task.

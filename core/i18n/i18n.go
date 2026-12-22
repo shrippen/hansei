@@ -68,6 +68,23 @@ var catalog = map[string][2]string{ // key → {de, en}
 	"reason.question":   {"Rückfrage", "Question"},
 
 	"monthLimit": {"Monatsgrenze erreicht: Die KI hat in diesem Monat %.2f von %.2f %s gekostet. Die Grenze steht in den Einstellungen.", "Monthly limit reached: the AI has cost %.2f of %.2f %s this month. The limit is in the settings."},
+
+	"rule.docs.missing":          {"Dienst ohne Notiz", "Service without a note"},
+	"rule.docs.orphan":           {"Notiz ohne Compose-Datei", "Note without a compose file"},
+	"rule.docs.deprecated_live":  {"Als veraltet markiert, läuft noch", "Marked deprecated, still there"},
+	"rule.docs.drift":            {"Notiz weicht von Compose ab", "Note differs from compose"},
+	"rule.docs.not_deployed":     {"Stack im Repo läuft nicht", "Stack in the repo does not run"},
+	"rule.docs.deployed_unknown": {"Stack läuft ohne Repo", "Stack runs without a repo"},
+
+	"andonNoKey":  {"andon: kein Schlüssel gespeichert (hansei key set andon)", "andon: no key stored (hansei key set andon)"},
+	"andonBadKey": {"andon lehnt den Schlüssel ab (hansei key set andon)", "andon rejects the key (hansei key set andon)"},
+	"andonDown":   {"andon nicht gelesen, es gilt der letzte Stand: %v", "andon not read, the last state holds: %v"},
+	"andonNoTask": {"Das lässt sich nicht in einer Notiz beheben, nur am Server oder im Compose-Repo.", "No note can fix this, only the server or the compose repository."},
+
+	"andonTask.docs.missing":         {"andon findet zu diesen Stacks keine Notiz. Suche je Stack die Notiz, die ihn schon beschreibt, und trage dort im Frontmatter unter `Compose` den Link zur Compose-Datei ein. Gibt es keine, frage nach, statt zu raten. Je Zeile: Host/Stack | Compose-Datei | Dienste.", "Andon finds no note for these stacks. For each stack find the note that already describes it and add the link to the compose file to its frontmatter under `Compose`. If there is none, ask instead of guessing. Per line: host/stack | compose file | services."},
+	"andonTask.docs.orphan":          {"Der Link unter `Compose` im Frontmatter dieser Notizen führt zu keiner Compose-Datei. Korrigiere ihn, wenn die Notiz den richtigen nennt; frage sonst nach, ob es den Dienst noch gibt. Je Zeile: Notiz | Link.", "The link under `Compose` in the frontmatter of these notes leads to no compose file. Correct it if the note names the right one; otherwise ask whether the service still exists. Per line: note | link."},
+	"andonTask.docs.deprecated_live": {"Diese Notizen sind als veraltet markiert, der Stack steht aber noch im Compose-Repo. Frage je Notiz nach, ob die Markierung falsch ist oder der Stack weg soll; ändere nur, was die Notiz selbst belegt. Je Zeile: Notiz | Host/Stack | Compose-Datei | Dienste.", "These notes are marked deprecated, but the stack is still in the compose repository. Ask for each note whether the mark is wrong or the stack should go; change only what the note itself proves. Per line: note | host/stack | compose file | services."},
+	"andonTask.docs.drift":           {"Das Frontmatter dieser Notizen weicht von der Compose-Datei ab. Setze die genannten Felder auf den neuen Wert und passe Stellen im Text an, die den alten nennen. Je Zeile: Notiz | Feld: alt → neu (Quelle).", "The frontmatter of these notes differs from the compose file. Set the named fields to the new value and adjust places in the text that name the old one. Per line: note | field: old → new (source)."},
 }
 
 // T formats a catalog text.

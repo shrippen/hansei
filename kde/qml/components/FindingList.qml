@@ -33,27 +33,30 @@ ColumnLayout {
             required property var modelData
             Layout.fillWidth: true
             padding: Kirigami.Units.smallSpacing
-            onClicked: Qt.openUrlExternally(list.store.obsidianUrl(modelData.path))
-            QQC2.ToolTip.visible: hovered
+            // A stack without a note has only its compose file to open.
+            readonly property string target: modelData.path ? list.store.obsidianUrl(modelData.path) : (modelData.link || "")
+            onClicked: if (target) Qt.openUrlExternally(target)
+            QQC2.ToolTip.visible: hovered && target !== ""
             QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-            QQC2.ToolTip.text: i18n("Open %1 in Obsidian", modelData.path)
+            QQC2.ToolTip.text: modelData.path ? i18n("Open %1 in Obsidian", modelData.path) : i18n("Open the compose file")
             contentItem: RowLayout {
                 spacing: Kirigami.Units.largeSpacing
                 QQC2.Label {
-                    text: list.store.fileName(row.modelData.path) + (row.modelData.line > 0 ? ":" + row.modelData.line : "")
+                    text: !row.modelData.path ? row.modelData.detail : list.store.fileName(row.modelData.path) + (row.modelData.line > 0 ? ":" + row.modelData.line : "")
                     font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize)
                     Layout.preferredWidth: Kirigami.Units.gridUnit * 12
                     Layout.maximumWidth: list.width * 0.4
                     elide: Text.ElideMiddle
                 }
                 QQC2.Label {
-                    text: [row.modelData.detail, row.modelData.excerpt].filter(s => !!s).join(" · ")
+                    text: [row.modelData.path ? row.modelData.detail : "", row.modelData.excerpt].filter(s => !!s).join(" · ")
                     color: KanteStyle.mutedTextColor
                     font: Kirigami.Theme.smallFont
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
                 Kirigami.Icon {
+                    visible: row.target !== ""
                     source: "document-open"
                     implicitWidth: Kirigami.Units.iconSizes.small
                     implicitHeight: Kirigami.Units.iconSizes.small

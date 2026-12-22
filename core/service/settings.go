@@ -214,7 +214,7 @@ func sectionOf(text, name string) (string, string) {
 
 // SetKey stores an API key for a provider in the keyring.
 func (s *Service) SetKey(provider, key string) error {
-	if _, ok := s.cfg.ProviderByName(provider); !ok {
+	if _, ok := s.cfg.ProviderByName(provider); !ok && provider != config.AndonKey {
 		return fmt.Errorf("provider %q is not configured", provider)
 	}
 	if err := secrets.Set(provider, strings.TrimSpace(key)); err != nil {

@@ -22,6 +22,7 @@ a terminal interface and scripts are its front ends.
 | `core/diff/` | Comparing two texts into changes and rows a front end can draw. |
 | `core/agent/`, `core/llm/` | Turning a task or feedback into proposals; the providers (Claude, OpenAI-compatible, a scripted one without a model for tests). The agent reads the vault, never writes. |
 | `core/rules/`, `core/redact/` | The checks without AI and the rulebook notes; finding and masking secrets before text leaves the machine. |
+| `core/andon/` | Reading what Andon, the homelab dashboard, finds when it compares the notes with the compose files. |
 | `core/config/`, `core/secrets/`, `core/stats/`, `core/i18n/` | Settings file; API keys in the keyring; the daily history; the few texts the core itself produces. |
 | `core/testvault/` | Small vaults for tests. |
 | `tui/` | The terminal interface: screens, keys, drawing. `tui/kante/` is a synced copy of the palette. |
@@ -48,6 +49,8 @@ a terminal interface and scripts are its front ends.
       ▼             core/vault ─► the notes on disk
  the AI provider
  (agent reads core/vault too, through its tools)
+
+ core/service ─► core/andon ─► Andon in the home network
 ```
 
 - A front end knows the core through `service.API` only, in process or over the
@@ -66,6 +69,8 @@ a terminal interface and scripts are its front ends.
   through the service. One exception: the status note for Andon, which the service
   rewrites itself after a review, without a journal entry.
 - Text is redacted before it leaves the machine; only `core/llm` talks to a provider.
+- Only `core/andon` talks to Andon. It does not know the vault: the service drops what
+  concerns blocked folders and never sends a note there.
 - `API`, the method list of `core/rpc` and the client stay equal: a new call is added
   to all three.
 - An error while saving is reported to the front end and never dropped.
@@ -80,6 +85,7 @@ a terminal interface and scripts are its front ends.
 | A new call for the front ends | `core/service/api.go` and its implementation, `core/rpc/methods.go` and `client.go`; then `kde/src/client.*` or the QML store, and `tui/` |
 | A rule of the review (order, folding, reasons) | `core/service/` or `core/batch/`, with a test; the front ends only show it |
 | A new check without AI | `core/rules/`, with a test |
+| A new finding from Andon | `core/andon/` (its name), its title and task in `core/i18n/` |
 | A new AI provider | `core/llm/` |
 | A new tool the AI may use | `core/agent/tools.go`; it reads through `core/vault` |
 | A new setting | `core/config/`, `core/service/settings.go` and `views.go`, the settings page in `kde/qml/` and `tui/settings.go` |

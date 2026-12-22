@@ -50,7 +50,7 @@ Kirigami.ScrollablePage {
     readonly property bool narrow: width < Kirigami.Units.gridUnit * 38
 
     function countText(f) {
-        return f.count === f.paths.length ? i18np("one finding", "%1 findings", f.count)
+        return f.count === f.paths.length || f.paths.length === 0 ? i18np("one finding", "%1 findings", f.count)
             : i18n("%1 in %2", i18np("one finding", "%1 findings", f.count), i18np("one note", "%1 notes", f.paths.length))
     }
 
@@ -494,6 +494,16 @@ Kirigami.ScrollablePage {
                 }
             }
         }
+        }
+
+        QQC2.Label {
+            readonly property var andon: page.store.home.andon || null
+            visible: !!andon && !!andon.error
+            text: visible ? andon.error : ""
+            color: KanteStyle.neutralTextColor
+            font: Kirigami.Theme.smallFont
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
         }
 
         RowLayout {

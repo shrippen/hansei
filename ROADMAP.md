@@ -42,12 +42,13 @@ unter `code.hansei` (shrippen.github.io #25–#28, hier #8–#10). Im echten Vau
 `Compose`-Feld; andon meldet daher alle 118 Stacks (Regis 79, Eredin 28, Plötze 11) als undokumentiert.
 
 Schnittstelle (Einzelheiten in `andon/ROADMAP.md`, Phase 15):
-- **Befunde holen:** `GET <andon>/api/docs?token=…` (andon-Lese-Token) →
+- **Befunde holen:** `GET <andon>/api/docs` mit `Authorization: Bearer …` (andon-Lese-Token) →
   `{"complete": bool, "findings": [{"id", "rule", "host", "stack", "note", "path", "link", "note_url",
   "compose", "services": [{"name", "image", "ports"}]}]}`. `complete: false`: andon hat Stacks oder Notizen
   nicht vollständig gelesen, fehlende Befunde nicht als erledigt werten. Der Auszug hat kein Environment und
   keine Labels.
-- **IDs:** `docs.missing:<host>/<stack>`, `docs.orphan:<Notizpfad>`, `docs.deprecated_live:<host>/<stack>`.
+- **IDs:** `docs.missing:<host>/<stack>`, `docs.orphan:<Notizpfad>`, `docs.deprecated_live:<host>/<stack>`,
+  `docs.drift:<Notizpfad>`, `docs.not_deployed:<host>/<stack>`, `docs.deployed_unknown:<host>/<stack>`.
 - **Stand senden:** `POST <Webhook-Adresse der andon-Verbindung „Hansei“>` mit
   `{"state": {"review", "feedback", "done", "conformity" (0..1), "claimed": [IDs]}}`. Ersetzt den letzten
   Stand; höchstens 60 Aufrufe je Minute, Körper bis 128 KiB. `claimed` = IDs, an denen ein offener Batch
@@ -65,7 +66,7 @@ Schnittstelle (Einzelheiten in `andon/ROADMAP.md`, Phase 15):
   `digikam_db`, `postgres_davinci`) im Diff prüfen
 - [ ] **Config:** `Compose` als Pflichtfeld für `IT/Dienste/{Regis,Eredin,Plötze}` (Triss, Emhyr, Extern haben
   kein Compose-Repo); prüfen, ob die Pflichtfeld-Regel deprecated-Notizen ausnimmt, sonst ergänzen
-- [ ] **Befund-Quelle `andon`:** Config `andon: {url}`, Lese-Token und Webhook-Adresse in KWallet
+- [x] **Befund-Quelle `andon`** (Abnahme am echten andon offen)**:** Config `andon: {url}`, Lese-Token und Webhook-Adresse in KWallet
   (`hansei key set andon`); holt die `docs.*`-Befunde über `/api/docs` (fehlende Notiz, verwaiste Notiz,
   deprecated aber im Repo, später Abweichungen) und macht daraus Batches, mit dem Compose-Auszug von andon als
   Kontext. Hansei braucht keinen eigenen Gitea-Zugang. `hansei befunde` und der Timer in `contrib/` beziehen

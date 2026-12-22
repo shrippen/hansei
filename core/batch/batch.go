@@ -171,6 +171,8 @@ const (
 
 // Batch is a group of proposals on one topic.
 type Batch struct {
+	Claims []string `json:"claims,omitempty"` // IDs of Andon's findings it works on
+
 	ID          string       `json:"id"`
 	Title       string       `json:"title"`
 	Topic       string       `json:"topic"`

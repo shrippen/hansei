@@ -3,10 +3,12 @@ package service
 import (
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
 	"git.arianw.de/shrippen/hansei/core/agent"
+	"git.arianw.de/shrippen/hansei/core/andon"
 	"git.arianw.de/shrippen/hansei/core/batch"
 	"git.arianw.de/shrippen/hansei/core/i18n"
 	"git.arianw.de/shrippen/hansei/core/rules"
@@ -33,6 +35,7 @@ func (s *Service) findings(refresh bool) FindingsView {
 	if fv.Summary == nil {
 		fv.Summary = []rules.Summary{}
 	}
+	s.addAndon(&fv, refresh)
 	s.store.Lock()
 	for _, b := range s.store.All() {
 		if b.Rule != "" && b.Status != batch.StatusDone && b.Status != batch.StatusFailed {
@@ -48,6 +51,9 @@ func (s *Service) ruleTitles() map[string]string {
 	for _, id := range rules.Order {
 		out[string(id)] = i18n.T(s.lang, "rule."+string(id))
 	}
+	for _, id := range andon.Rules {
+		out[id] = i18n.T(s.lang, "rule."+id)
+	}
 	return out
 }
 
@@ -55,6 +61,9 @@ func (s *Service) ruleTitles() map[string]string {
 // replacement are fixed without AI, everything else goes to the AI.
 func (s *Service) FromFinding(rule string, provider string) (BatchSummary, error) {
 	rep := s.findings(true)
+	if slices.Contains(andon.Rules, rule) {
+		return s.fromAndon(rule, provider)
+	}
 	var found []rules.Finding
 	for _, f := range rep.Findings {
 		if string(f.Rule) == rule {

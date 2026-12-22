@@ -137,6 +137,9 @@ func (m *Model) viewStart() string {
 	if ago := m.ago(h.Checked); ago != "" {
 		foot = append(foot, m.t("checked", ago))
 	}
+	if h.Andon != nil && h.Andon.Error != "" {
+		lines = append(lines, "", m.st.chipWarn.Render(trunc(h.Andon.Error, w)))
+	}
 	lines = append(lines, "", m.st.dim.Render(strings.Join(nonEmpty(foot...), " · ")))
 	return strings.Join(lines, "\n")
 }
@@ -160,7 +163,7 @@ func (m *Model) tile(label, big, sub string, w int) string {
 
 // countText: "3 Befunde" or "3 Befunde in 2 Notizen", like the app.
 func (m *Model) countText(findings, notes int) string {
-	if findings == notes {
+	if findings == notes || notes == 0 { // none: stacks without a note
 		return m.n("findingsN", findings)
 	}
 	return m.t("inNotes", m.n("findingsN", findings), m.n("notes", notes))
@@ -232,6 +235,10 @@ func (m *Model) findingLines(rule string, w int) []string {
 			continue
 		}
 		where := path.Base(f.Path)
+		if f.Path == "" {
+			where = f.Detail
+			f.Detail = ""
+		}
 		if f.Line > 0 {
 			where += fmt.Sprintf(":%d", f.Line)
 		}

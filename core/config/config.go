@@ -43,6 +43,9 @@ const (
 	dirMode              = 0o700
 )
 
+// AndonKey is the name of Andon's read token in the keyring; no AI provider may have it.
+const AndonKey = "andon"
+
 // Provider is one configured AI backend.
 type Provider struct {
 	Name     string       `yaml:"name" json:"name"`
@@ -73,6 +76,11 @@ type Checks struct {
 	ComposeCopies *bool               `yaml:"compose_copies,omitempty" json:"composeCopies,omitempty"`
 }
 
+// Andon is the dashboard that compares the notes with the compose files; its token is in the keyring.
+type Andon struct {
+	URL string `yaml:"url,omitempty" json:"url,omitempty"` // e.g. "https://andon.lan"; empty: not used
+}
+
 // Config is the whole settings file.
 type Config struct {
 	Vault         string     `yaml:"vault" json:"vault"`
@@ -90,6 +98,7 @@ type Config struct {
 	MaxTurns      int        `yaml:"max_turns,omitempty" json:"maxTurns"`
 	MonthLimit    float64    `yaml:"month_limit,omitempty" json:"monthLimit"` // most the AI may cost per month and currency; 0: no limit
 	ImportQueue   string     `yaml:"import_queue,omitempty" json:"importQueue,omitempty"`
+	Andon         Andon      `yaml:"andon,omitempty" json:"andon"`
 	StatusNote    string     `yaml:"status_note,omitempty" json:"statusNote,omitempty"`
 
 	path string
@@ -197,6 +206,12 @@ func (c *Config) Validate() error {
 	}
 	if _, ok := c.ProviderByName(c.Provider); !ok {
 		return fmt.Errorf("config: provider %q is not configured", c.Provider)
+	}
+	if _, ok := c.ProviderByName(AndonKey); ok {
+		return fmt.Errorf("config: provider name %q is reserved", AndonKey)
+	}
+	if u := c.Andon.URL; u != "" && !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
+		return fmt.Errorf("config: andon.url needs http:// or https://: %s", u)
 	}
 	if c.MonthLimit < 0 {
 		return fmt.Errorf("config: month_limit is negative: %g", c.MonthLimit)
