@@ -16,6 +16,7 @@ import (
 const (
 	firstText  = "# Kometa\n\n## Fallen\n"
 	secondText = "# Kometa\n\n## Fallen\nPort 80 belegt.\n"
+	thirdText  = "# Kometa\n\n## Fallen\nPort 80 belegt.\n\n## Restore\nAus restic.\n"
 )
 
 // openAnswered accepts a new note first and answers the AI's question about it afterwards.
@@ -29,7 +30,11 @@ func openAnswered(t *testing.T) (*Service, string, string) {
 				if !strings.Contains(req.Prompt, `status="applied"`) {
 					t.Errorf("the AI does not hear that the note is written:\n%s", req.Prompt)
 				}
-				call("propose_edit", map[string]any{"path": newNote, "content": secondText, "summary": "Fallen"})
+				text := secondText
+				if runs > 2 {
+					text = thirdText
+				}
+				call("propose_edit", map[string]any{"path": newNote, "content": text, "summary": "Fallen"})
 				return "eingetragen", nil
 			}
 			call("propose_edit", map[string]any{"path": newNote, "content": firstText, "summary": "neu"})
@@ -203,5 +208,45 @@ func TestAnswerAfterReject(t *testing.T) {
 	wait(t, s, sum.ID)
 	if !strings.Contains(said, "rejected") {
 		t.Errorf("the AI heard %q", said)
+	}
+}
+
+// With two additions, undo opens the one it took back, whatever became of the later one.
+func TestUndoSecondAddition(t *testing.T) {
+	later := map[string]struct {
+		decision string // on the second addition, "" leaves it open
+		undos    int
+	}{"open": {"", 1}, "rejected": {"rejected", 1}, "accepted": {"accepted", 2}}
+	for name, c := range later {
+		t.Run(name, func(t *testing.T) {
+			s, id, full := openAnswered(t)
+			if _, err := s.DecideFile(id, newNote, "accepted"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.Feedback(FeedbackInput{Batch: id, Text: "Aus restic"}); err != nil {
+				t.Fatal(err)
+			}
+			wait(t, s, id)
+			if c.decision != "" {
+				if _, err := s.DecideFile(id, newNote, c.decision); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			for range c.undos {
+				if _, err := s.UndoFile(id, newNote); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got, _ := os.ReadFile(full); string(got) != firstText {
+				t.Errorf("note after undo %q", got)
+			}
+			if _, err := s.DecideFile(id, newNote, "accepted"); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := os.ReadFile(full); string(got) != secondText {
+				t.Errorf("undo opened another change: %q", got)
+			}
+		})
 	}
 }

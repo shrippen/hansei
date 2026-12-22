@@ -49,7 +49,7 @@ jobs:
       - name: Tools
         run: |
           pacman -Syu --noconfirm --needed base-devel git python-pipx nodejs go cmake ninja gettext \
-            extra-cmake-modules qt6-base qt6-declarative ki18n kcoreaddons knotifications
+            extra-cmake-modules qt6-base qt6-declarative ki18n kcoreaddons knotifications krunner
       - uses: actions/checkout@v4
       # The workspace belongs to the runner user, not the container's root: without this, git
       # refuses the repository and go build cannot stamp the VCS info (exit status 128).

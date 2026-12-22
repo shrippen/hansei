@@ -424,7 +424,8 @@ func (s *Service) apply(b *batch.Batch, f *batch.File) (bool, error) {
 	if s.written(f) {
 		earlier = f.Journal
 	}
-	jid, err := s.journal.Add(journal.Entry{Batch: b.ID, Title: b.Title, Path: f.Path, Existed: exists, Before: current, After: out, AfterHash: vault.Hash(out), Follows: earlier})
+	jid, err := s.journal.Add(journal.Entry{Batch: b.ID, Title: b.Title, Path: f.Path, Existed: exists, Before: current, After: out, AfterHash: vault.Hash(out), Follows: earlier,
+		Base: f.Base, BaseExists: f.Exists, Version: f.Current + 1})
 	if err != nil {
 		return true, err
 	}
@@ -623,7 +624,7 @@ func (s *Service) settled(f *batch.File) batch.FileStatus {
 }
 
 // undo takes back the last write of the batch to a note. If an earlier one is still in place,
-// what came on top of it is open again.
+// the addition taken back is open again.
 func (s *Service) undo(f *batch.File) error {
 	if !s.written(f) {
 		return fmt.Errorf("%s was not written by this batch", f.Path)
@@ -636,6 +637,9 @@ func (s *Service) undo(f *batch.File) error {
 	if s.written(f) {
 		f.Status = batch.FileOpen // on its old base: what you wrote since is not the AI's to delete
 		f.Decisions = map[string]batch.Decision{}
+		if e.Version > 0 { // a later addition may have replaced the proposal
+			f.Base, f.BaseHash, f.Exists, f.Current = e.Base, vault.Hash(e.Base), e.BaseExists, e.Version-1
+		}
 	}
 	return nil
 }

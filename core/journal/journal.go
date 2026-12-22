@@ -39,6 +39,11 @@ type Entry struct {
 	Undone    bool      `json:"undone"`
 	UndoOf    string    `json:"undoOf,omitempty"`  // set on the record that marks an undo
 	Follows   string    `json:"follows,omitempty"` // earlier write of the same batch to this note, still in place
+
+	// The proposal behind the write, so an undo can open just this one again.
+	Base       string `json:"base,omitempty"`
+	BaseExists bool   `json:"baseExists,omitempty"`
+	Version    int    `json:"version,omitempty"`
 }
 
 // Journal is the append-only log.
