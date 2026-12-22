@@ -10,7 +10,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 	"time"
@@ -89,6 +88,10 @@ func Find(ctx context.Context, env Env, instruction string, scope []string) (Out
 // Revise applies feedback to an existing batch.
 func Revise(ctx context.Context, env Env, b *batch.Batch, feedback batch.Message) (Outcome, error) {
 	r := newRun(env, b.Scope, b)
+	if env.Provider == nil {
+		return Outcome{}, ErrNoProvider
+	}
+	r.restricted = r.draws(b)
 	var state strings.Builder
 	for _, f := range b.Files {
 		r.read[f.Path], r.exists[f.Path] = f.Base, f.Exists
@@ -106,27 +109,34 @@ func Revise(ctx context.Context, env Env, b *batch.Batch, feedback batch.Message
 			r.read[f.Path], r.exists[f.Path] = current, exists
 			tag, content = "current_note", current
 		}
+		if r.restricted && f.Status != batch.FileApplied {
+			fmt.Fprintf(&state, "<file path=%q status=%q>proposal withheld; read the note and propose anew what the task and the feedback ask</file>\n", f.Path, f.Status)
+			continue
+		}
+		made := decisions(f)
+		if r.restricted {
+			made = withheldText + "\n"
+		}
 		fmt.Fprintf(&state, "<file path=%q status=%q>\n<%s>\n%s\n</%s>\n<decisions>\n%s</decisions>\n</file>\n",
-			f.Path, f.Status, tag, r.red.Redact(content), tag, decisions(f))
+			f.Path, f.Status, tag, r.red.Redact(content), tag, made)
 	}
 	instruction, thread := r.history(b)
 	prompt := fmt.Sprintf(revisePrompt, env.Now.Format(time.DateOnly), langName(env.Lang), instruction,
-		state.String(), thread, where(feedback), quick(feedback), r.red.Redact(feedback.Text))
+		state.String(), thread, where(feedback), quick(feedback), r.red.Redact(Unquote(env, b, feedback.Text)))
 	return r.run(ctx, prompt)
 }
 
 // withheldText stands where text would quote notes this provider must not get (any more).
 const withheldText = "(withheld: may quote notes that are not for this model)"
 
-// history is the task and the conversation so far. Both may quote a note whose folder was
-// blocked or set to local models only since; then they stay here, except a task you typed.
+// history is the task and the conversation so far. In a restricted batch both stay here,
+// except a task you typed.
 func (r *run) history(b *batch.Batch) (string, string) {
-	restricted := r.restricted(b)
 	instruction := r.red.Redact(b.Instruction)
-	if restricted && b.Rule != "" { // built from findings, with excerpts
+	if r.restricted && (b.Rule != "" || b.Source == batch.SourceRule) { // built by Hansei, with quotes
 		instruction = withheldText
 	}
-	if restricted {
+	if r.restricted {
 		return instruction, withheldText
 	}
 	var thread strings.Builder
@@ -136,20 +146,44 @@ func (r *run) history(b *batch.Batch) (string, string) {
 	return instruction, thread.String()
 }
 
-// restricted reports whether the batch drew on a note this provider must not get. The folders
-// of the task count too: a batch of an older version did not note its sources.
-func (r *run) restricted(b *batch.Batch) bool {
+// draws reports whether the batch drew on a note this provider must not get (any more), e.g.
+// because its folder was blocked since. Then all the AI wrote may quote it. A batch that does
+// not know its sources counts as such for a provider outside this machine.
+func (r *run) draws(b *batch.Batch) bool {
+	if b.Sources == nil && !r.env.Provider.Local() {
+		return true
+	}
 	for _, f := range b.Files {
 		if r.withheld(f.Path) {
 			return true
 		}
 	}
-	for _, folder := range b.Scope {
-		if r.withheld(path.Join(folder, "note.md")) {
-			return true
+	return slices.ContainsFunc(b.Sources, func(p string) bool { return r.withheld(p) || r.gone(p) })
+}
+
+// gone reports whether a note is no longer at its path: it may be in a blocked folder now.
+func (r *run) gone(p string) bool {
+	_, exists, err := r.env.Vault.Read(p)
+	return err != nil || !exists
+}
+
+// Unquote is your text as this provider may get it: the app puts the AI's question before your
+// answer („Question“: answer), and in a restricted batch the question may quote a note.
+func Unquote(env Env, b *batch.Batch, text string) string {
+	if !newRun(env, b.Scope, b).draws(b) {
+		return text
+	}
+	for _, m := range b.Thread {
+		if m.Role != batch.AuthorAI {
+			continue
+		}
+		// The app shows the question with secrets masked.
+		for _, q := range []string{m.Text, redact.Mask(m.Text)} {
+			first, _, _ := strings.Cut(q, "\n")
+			text = strings.ReplaceAll(text, "„"+first+"“", withheldText)
 		}
 	}
-	return slices.ContainsFunc(b.Sources, r.withheld)
+	return text
 }
 
 // ReaderOf says which rule notes the provider may get.
@@ -166,6 +200,9 @@ func (r *run) run(ctx context.Context, prompt string) (Outcome, error) {
 		return Outcome{}, ErrNoProvider
 	}
 	book := rules.Rulebook(r.env.Vault, r.env.Config, r.scope, ReaderOf(r.env.Provider))
+	for _, f := range book.Files {
+		r.source(f)
+	}
 	system := systemPrompt + "\n\n" + book.Text
 
 	res, err := r.env.Provider.Run(ctx, llm.Request{

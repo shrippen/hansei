@@ -58,6 +58,7 @@ func (s *Service) task(in TaskInput, origin batch.Batch) (BatchSummary, error) {
 	b := &origin
 	b.ID, b.Instruction, b.Scope, b.Provider = batch.NewID(), instruction, scope, prov.Name()
 	b.Status, b.Created, b.Updated = batch.StatusWorking, now, now
+	b.Sources = append([]string{}, b.Sources...) // known from here on, even if there are none
 	if b.Title == "" {
 		b.Title = shortTitle(instruction)
 	}
@@ -260,8 +261,12 @@ func (s *Service) addProposals(b *batch.Batch, props []agent.Proposal, author ba
 }
 
 // addSources keeps which notes the AI got text of. A new slice: a running round holds a copy.
+// Unknown sources stay unknown.
 func addSources(b *batch.Batch, paths []string) {
-	all := slices.Concat(b.Sources, paths)
+	if b.Sources == nil {
+		return
+	}
+	all := append(append([]string{}, b.Sources...), paths...)
 	slices.Sort(all)
 	b.Sources = slices.Compact(all)
 }
@@ -507,7 +512,9 @@ func (s *Service) RuleBatch(fromBatch, text string) (BatchSummary, error) {
 	b, err := s.store.Get(fromBatch)
 	scope := []string(nil)
 	provider := ""
+	var from *batch.Batch
 	if err == nil {
+		from = copyBatch(b)
 		scope, provider = b.Scope, b.Provider
 		if len(scope) == 0 && len(b.Files) > 0 {
 			scope = []string{path.Dir(b.Files[0].Path)}
@@ -522,8 +529,13 @@ func (s *Service) RuleBatch(fromBatch, text string) (BatchSummary, error) {
 	if file == "" {
 		return BatchSummary{}, errors.New(i18n.T(s.lang, "noRulebook"))
 	}
+	prov, err := s.provider(provider)
+	if err != nil {
+		return BatchSummary{}, err
+	}
+	text = agent.Unquote(s.env(prov, fromBatch), from, text)
 	return s.task(TaskInput{Instruction: i18n.T(s.lang, "ruleTask", file, text), Scope: []string{path.Dir(file)}, Provider: provider},
-		batch.Batch{Source: batch.SourceRule, Title: i18n.T(s.lang, "ruleTitle"), Topic: "Regeln"})
+		batch.Batch{Source: batch.SourceRule, Title: i18n.T(s.lang, "ruleTitle"), Topic: "Regeln", Sources: from.Sources})
 }
 
 // ruleFile picks the first editable rulebook note for the folders.

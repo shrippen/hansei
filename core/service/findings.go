@@ -121,7 +121,7 @@ func (s *Service) codenameBatch(found []rules.Finding) (BatchSummary, bool, erro
 	now := s.opts.Now()
 	b := &batch.Batch{ID: batch.NewID(), Title: i18n.T(s.lang, "codenameTitle"), Topic: i18n.T(s.lang, "rule.codename"),
 		Source: batch.SourceRules, Rule: string(rules.Codename), Status: batch.StatusReview, Created: now, Updated: now,
-		Summary: i18n.T(s.lang, "codenameSummary")}
+		Summary: i18n.T(s.lang, "codenameSummary"), Sources: []string{}}
 
 	paths := make([]string, 0, len(byPath))
 	for p := range byPath {

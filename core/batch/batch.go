@@ -178,7 +178,7 @@ type Batch struct {
 	Topic       string       `json:"topic"`
 	Instruction string       `json:"instruction"`
 	Scope       []string     `json:"scope,omitempty"`
-	Sources     []string     `json:"sources,omitempty"` // notes whose text the task quotes or the AI read
+	Sources     []string     `json:"sources"` // notes whose text the task quotes or the AI got; nil: unknown
 	Source      Source       `json:"source"`
 	Provider    string       `json:"provider,omitempty"`
 	Status      Status       `json:"status"`
