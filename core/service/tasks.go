@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -197,6 +198,7 @@ func (s *Service) finishCreate(id string, prov llm.Provider, out agent.Outcome, 
 		return
 	}
 	addUsage(b, out.Usage, cost)
+	addSources(b, out.Sources)
 	b.Progress = ""
 	b.Updated = s.opts.Now()
 	if out.Title != "" {
@@ -255,6 +257,13 @@ func (s *Service) addProposals(b *batch.Batch, props []agent.Proposal, author ba
 		f.Summary = p.Summary
 		f.AddVersion(batch.Version{Content: p.Content, Author: author, Note: note, Changes: p.Changes, Created: s.opts.Now()})
 	}
+}
+
+// addSources keeps which notes the AI got text of. A new slice: a running round holds a copy.
+func addSources(b *batch.Batch, paths []string) {
+	all := slices.Concat(b.Sources, paths)
+	slices.Sort(all)
+	b.Sources = slices.Compact(all)
 }
 
 func addUsage(b *batch.Batch, u llm.Usage, cost float64) {
@@ -342,6 +351,7 @@ func (s *Service) endRevision(id string, prov llm.Provider, out agent.Outcome, r
 		return
 	}
 	addUsage(b, out.Usage, cost)
+	addSources(b, out.Sources)
 	b.Revising, b.Progress, b.Error = false, "", ""
 	b.Updated = s.opts.Now()
 	before := versionCounts(b)
@@ -542,7 +552,7 @@ func (s *Service) Estimate(in TaskInput) (Estimate, error) {
 	if err != nil {
 		return Estimate{}, err
 	}
-	book := rules.Rulebook(s.vault, s.cfg, scope)
+	book := rules.Rulebook(s.vault, s.cfg, scope, agent.ReaderOf(prov))
 	chars := promptOverhead*charsPerToken + len(book.Text) + len(in.Instruction)
 	est := Estimate{Local: prov.Local()}
 	for _, n := range s.vault.Notes() {

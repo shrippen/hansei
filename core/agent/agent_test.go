@@ -104,3 +104,26 @@ func reviseWithheld(t *testing.T, status batch.FileStatus, setup func(*config.Co
 		t.Errorf("prompt: %s", seen)
 	}
 }
+
+// A rule note for local models only does not go to another provider.
+func TestRulebookLocalOnly(t *testing.T) {
+	const rule = "Leuchtturm-Namen"
+	c := testvault.New(t)
+	c.LocalOnly = []string{"IT/Design.md"}
+	v, _ := vault.Open(c)
+	_ = v.Scan()
+	seen := ""
+	script := llm.NewScript("s", func(_ context.Context, req llm.Request, call llm.CallFunc) (string, error) {
+		call("ask_user", map[string]string{"question": "?"})
+		seen = req.System
+		return "ok", nil
+	})
+	for _, prov := range []llm.Provider{script, externalProvider{script}} {
+		if _, err := Create(context.Background(), Env{Vault: v, Config: c, Provider: prov, Now: time.Now()}, "x", nil); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(seen, rule) != prov.Local() || !strings.Contains(seen, "agent.md") {
+			t.Errorf("local %v: %s", prov.Local(), seen)
+		}
+	}
+}

@@ -10,6 +10,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,6 +52,7 @@ type Outcome struct {
 	Proposals []Proposal
 	Questions []string
 	Found     []Found
+	Sources   []string // notes whose text the model got through a tool
 	Usage     llm.Usage
 }
 
@@ -106,13 +109,55 @@ func Revise(ctx context.Context, env Env, b *batch.Batch, feedback batch.Message
 		fmt.Fprintf(&state, "<file path=%q status=%q>\n<%s>\n%s\n</%s>\n<decisions>\n%s</decisions>\n</file>\n",
 			f.Path, f.Status, tag, r.red.Redact(content), tag, decisions(f))
 	}
+	instruction, thread := r.history(b)
+	prompt := fmt.Sprintf(revisePrompt, env.Now.Format(time.DateOnly), langName(env.Lang), instruction,
+		state.String(), thread, where(feedback), quick(feedback), r.red.Redact(feedback.Text))
+	return r.run(ctx, prompt)
+}
+
+// withheldText stands where text would quote notes this provider must not get (any more).
+const withheldText = "(withheld: may quote notes that are not for this model)"
+
+// history is the task and the conversation so far. Both may quote a note whose folder was
+// blocked or set to local models only since; then they stay here, except a task you typed.
+func (r *run) history(b *batch.Batch) (string, string) {
+	restricted := r.restricted(b)
+	instruction := r.red.Redact(b.Instruction)
+	if restricted && b.Rule != "" { // built from findings, with excerpts
+		instruction = withheldText
+	}
+	if restricted {
+		return instruction, withheldText
+	}
 	var thread strings.Builder
 	for _, m := range b.Thread {
 		fmt.Fprintf(&thread, "[%s%s] %s\n", m.Role, where(m), r.red.Redact(m.Text))
 	}
-	prompt := fmt.Sprintf(revisePrompt, env.Now.Format(time.DateOnly), langName(env.Lang), r.red.Redact(b.Instruction),
-		state.String(), thread.String(), where(feedback), quick(feedback), r.red.Redact(feedback.Text))
-	return r.run(ctx, prompt)
+	return instruction, thread.String()
+}
+
+// restricted reports whether the batch drew on a note this provider must not get. The folders
+// of the task count too: a batch of an older version did not note its sources.
+func (r *run) restricted(b *batch.Batch) bool {
+	for _, f := range b.Files {
+		if r.withheld(f.Path) {
+			return true
+		}
+	}
+	for _, folder := range b.Scope {
+		if r.withheld(path.Join(folder, "note.md")) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(b.Sources, r.withheld)
+}
+
+// ReaderOf says which rule notes the provider may get.
+func ReaderOf(p llm.Provider) rules.Reader {
+	if p.Local() {
+		return rules.LocalModel
+	}
+	return rules.ExternalModel
 }
 
 // run executes the model with the tools and collects the outcome.
@@ -120,7 +165,7 @@ func (r *run) run(ctx context.Context, prompt string) (Outcome, error) {
 	if r.env.Provider == nil {
 		return Outcome{}, ErrNoProvider
 	}
-	book := rules.Rulebook(r.env.Vault, r.env.Config, r.scope)
+	book := rules.Rulebook(r.env.Vault, r.env.Config, r.scope, ReaderOf(r.env.Provider))
 	system := systemPrompt + "\n\n" + book.Text
 
 	res, err := r.env.Provider.Run(ctx, llm.Request{
