@@ -92,7 +92,11 @@ func TestEditDecidesOnlyItself(t *testing.T) {
 // The same for the whole proposal in your editor.
 func TestEditFileDecidesOnlyYours(t *testing.T) {
 	for _, c := range []struct{ name, offer, text, want string }{
-		{"change", ownOffer, strings.Replace(ownOffer, "ZWEI", "meins", 1), "pending accepted pending"},
+		{"change", ownOffer, strings.Replace(ownOffer, "ZWEI", "meins", 1), "pending pending pending"},
+		{"far away", "# A\neins\n\n# B\nzwei\n\n# C\nDREI\n", "# A\nmeins\n\n# B\nzwei\n\n# C\nDREI\n", "accepted pending"},
+		{"around a deletion", "# A\neins\n\nzwei\n\n# C\ndrei\n", "# A\neins!\nzwei!\n\n# C\ndrei\n", "pending"},
+		{"partly back", "# A\nKURZ\n\n# C\ndrei\n", "# A\neins\n\n# C\ndrei\n", "pending"},
+		{"taken out, not back", "# A\nKURZ\n\n# C\ndrei\n", "# A\n\n# C\ndrei\n", "pending"},
 		{"elsewhere", ownOffer, strings.Replace(ownOffer, "# C", "# Meins", 1), "pending pending pending"},
 		{"new line", ownOffer, "oben\n" + ownOffer, "accepted pending pending pending"},
 		{"taken out", ownOffer, strings.Replace(ownOffer, "ZWEI", "zwei", 1), "pending pending"},
@@ -220,8 +224,8 @@ func TestEditAcceptsNothingElse(t *testing.T) {
 }
 
 // However you edit the whole proposal: rejecting what is open afterwards leaves no line of the
-// AI in the note. Its lines are capitals here.
-func TestEditFileAcceptsNoAILine(t *testing.T) {
+// AI (capitals) in the note, and none of yours is missing that only the AI took out.
+func TestEditFileAcceptsNothingOfTheAI(t *testing.T) {
 	rnd := rand.New(rand.NewSource(1))
 	mix := func(lines []string, letters string) []string {
 		var out []string
@@ -239,17 +243,25 @@ func TestEditFileAcceptsNoAILine(t *testing.T) {
 		return out
 	}
 	text := func(lines []string) string { return strings.Join(lines, "\n") + "\n" }
-	for range 20000 {
-		base := mix(strings.Split("abcabcabc", ""), "abc")
-		offer := mix(base, "ABC")
-		f := &batch.File{Base: text(base), BaseHash: vault.Hash(text(base))}
-		f.AddVersion(batch.Version{Content: text(offer)})
-		before, own := f.Diff(), text(mix(offer, "abcx"))
-		f.AddVersion(batch.Version{Content: own})
-		decideOwn(f, before, ownEdits(text(offer), own))
-		got := f.Diff().Apply(func(h diff.Hunk) bool { return f.Decision(h.ID) == batch.Accepted })
-		if strings.ContainsAny(got, "ABC") {
-			t.Fatalf("base %q, offer %q, own %q: written %q", text(base), text(offer), own, got)
+	for _, note := range []string{"abcabcabc", "abcdefghi"} { // equal lines, and each line once
+		for range 20000 {
+			base := strings.Split(note, "")
+			offer := mix(base, "ABC")
+			f := &batch.File{Base: text(base), BaseHash: vault.Hash(text(base))}
+			f.AddVersion(batch.Version{Content: text(offer)})
+			before, own := f.Diff(), text(mix(offer, "abcx"))
+			f.AddVersion(batch.Version{Content: own})
+			decideOwn(f, before, ownEdits(text(offer), own))
+			got := f.Diff().Apply(func(h diff.Hunk) bool { return f.Decision(h.ID) == batch.Accepted })
+			lost := ""
+			for _, l := range base {
+				if note == "abcdefghi" && !strings.Contains(text(offer), l) && !strings.Contains(got, l) {
+					lost += l
+				}
+			}
+			if strings.ContainsAny(got, "ABC") || lost != "" {
+				t.Fatalf("offer %q, own %q: written %q, lost %q", text(offer), own, got, lost)
+			}
 		}
 	}
 }

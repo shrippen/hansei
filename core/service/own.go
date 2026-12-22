@@ -33,8 +33,9 @@ func (e ownEdit) replaces(h diff.Hunk) bool {
 	return e.hunk == h.ID || e.from <= start && end <= e.to
 }
 
-// decideOwn sets the decisions after your own edit: what you wrote counts as accepted, every
-// change you did not touch keeps its state. If a change is neither replaced nor still there as
+// decideOwn sets the decisions after your own edit: what you wrote counts as accepted, except
+// where it meets a change of the AI (meetsOffer); every change you did not touch keeps its
+// state. If a change is neither replaced nor still there as
 // it was (you edited a part of it or your text ran into it), yours and the AI's are mixed: all
 // new changes stay open.
 //
@@ -64,7 +65,7 @@ func decideOwn(f *batch.File, before *diff.Result, edits []ownEdit) {
 		switch {
 		case kept:
 			states[h.ID], reasons[h.ID] = f.Decision(old), f.Reasons[old]
-		case mixed || holdsOffer(h, before, edits):
+		case mixed || meetsOffer(h, before, edits):
 			states[h.ID] = batch.Pending
 		default:
 			states[h.ID] = batch.Accepted
@@ -79,16 +80,23 @@ func decideOwn(f *batch.File, before *diff.Result, edits []ownEdit) {
 	}
 }
 
-// holdsOffer reports whether a new change still has a line the AI offered, e.g. one you moved.
-// If you edited one change by itself, its whole text is yours.
-func holdsOffer(h diff.Hunk, before *diff.Result, edits []ownEdit) bool {
+// meetsOffer reports whether a new change meets one of the AI's: it has a line the AI offered,
+// or takes out one the AI wanted out. If you edited one change by itself, its whole text is
+// yours.
+func meetsOffer(h diff.Hunk, before *diff.Result, edits []ownEdit) bool {
 	if slices.ContainsFunc(edits, func(e ownEdit) bool { return e.hunk != "" }) {
 		return false
 	}
-	return slices.ContainsFunc(h.NewLines, func(line string) bool {
-		return strings.TrimSpace(line) != "" && slices.ContainsFunc(before.Hunks, func(old diff.Hunk) bool {
-			return slices.Contains(old.NewLines, line)
-		})
+	return slices.ContainsFunc(before.Hunks, func(old diff.Hunk) bool {
+		sameLines := h.OldStart < old.OldStart+len(old.OldLines) && old.OldStart < h.OldStart+len(h.OldLines)
+		return sameLines || share(h.OldLines, old.OldLines) || share(h.NewLines, old.NewLines)
+	})
+}
+
+// share reports whether two texts have a line in common; empty ones say nothing.
+func share(a, b []string) bool {
+	return slices.ContainsFunc(a, func(line string) bool {
+		return strings.TrimSpace(line) != "" && slices.Contains(b, line)
 	})
 }
 
