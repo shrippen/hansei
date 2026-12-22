@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"git.arianw.de/shrippen/hansei/core/batch"
@@ -131,6 +132,13 @@ func (r *run) external(p string) bool {
 	return r.env.Vault.LocalOnly(p) && !r.env.Provider.Local()
 }
 
+// source notes that the model got text of this note, so later rounds know what it may quote.
+func (r *run) source(p string) {
+	if !slices.Contains(r.out.Sources, p) {
+		r.out.Sources = append(r.out.Sources, p)
+	}
+}
+
 // withheld reports whether a note of the batch must not reach this provider (any more): its
 // folder was blocked or set to local models only since.
 func (r *run) withheld(p string) bool {
@@ -189,6 +197,7 @@ func (r *run) search(_ context.Context, raw json.RawMessage) (string, error) {
 			b.WriteString("… more hits, refine the query\n")
 			break
 		}
+		r.source(h.Path)
 		fmt.Fprintf(&b, "%s:%d: %s\n", h.Path, h.Line, r.red.Redact(h.Text))
 	}
 	if n == 0 && len(r.env.Config.LocalOnly) > 0 && !r.env.Provider.Local() {
@@ -221,6 +230,7 @@ func (r *run) readNote(_ context.Context, raw json.RawMessage) (string, error) {
 	if len(content) > maxNote {
 		return "", fmt.Errorf("%s is too large to edit safely (%d bytes); leave it unchanged", p, len(content))
 	}
+	r.source(p)
 	if _, ok := r.read[p]; !ok || r.batch == nil {
 		r.read[p], r.exists[p] = content, true
 	}

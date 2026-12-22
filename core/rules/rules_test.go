@@ -49,7 +49,7 @@ func TestRulebook(t *testing.T) {
 	c := testvault.New(t)
 	v, _ := vault.Open(c)
 	_ = v.Scan()
-	book := Rulebook(v, c, []string{"IT/Dienste"})
+	book := Rulebook(v, c, []string{"IT/Dienste"}, LocalModel)
 	if len(book.Files) != 2 || !strings.Contains(book.Text, "Leuchtturm-Namen") || !strings.Contains(book.Text, "Ändere nur") {
 		t.Errorf("book = %+v", book)
 	}

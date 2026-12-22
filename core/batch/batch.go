@@ -178,6 +178,7 @@ type Batch struct {
 	Topic       string       `json:"topic"`
 	Instruction string       `json:"instruction"`
 	Scope       []string     `json:"scope,omitempty"`
+	Sources     []string     `json:"sources"` // notes whose text the batch holds or the AI got; nil: unknown
 	Source      Source       `json:"source"`
 	Provider    string       `json:"provider,omitempty"`
 	Status      Status       `json:"status"`

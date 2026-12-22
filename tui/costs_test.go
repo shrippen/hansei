@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -58,6 +59,31 @@ func TestRefusedTaskKeepsText(t *testing.T) {
 	run(m, m.onTaskKey(tea.KeyMsg{Type: tea.KeyCtrlS}))
 	run(m, m.openTask())
 	if got := m.task.Value(); got != "Alte Namen ersetzen" {
+		t.Errorf("text %q", got)
+	}
+}
+
+// Refused feedback waits there, too: a batch that may not go out any more asks for a new task.
+func TestRefusedFeedbackKeepsText(t *testing.T) {
+	m := openReview(t)
+	m.openInput(inputFeedback)
+	m.input.SetValue("Bitte kürzer")
+	m.batchID = "fehlt" // refused before any run
+	run(m, m.submitInput())
+	run(m, m.openTask())
+	if got := m.task.Value(); got != "Bitte kürzer" {
+		t.Errorf("text %q", got)
+	}
+}
+
+// A second refusal adds to the text that waits, one without text leaves it.
+func TestRefusedTextsAddUp(t *testing.T) {
+	m := openReview(t)
+	for _, text := range []string{"Alte Namen ersetzen", "Bitte kürzer", ""} {
+		m.onError(refusedTask{errors.New("refused"), text})
+	}
+	run(m, m.openTask())
+	if got := m.task.Value(); got != "Alte Namen ersetzen\n\nBitte kürzer" {
 		t.Errorf("text %q", got)
 	}
 }

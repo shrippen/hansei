@@ -232,21 +232,23 @@ func (s *Service) fromAndon(rule, provider string) (BatchSummary, error) {
 		return BatchSummary{}, errors.New(view.Error)
 	}
 	if len(found) == 0 && withheld > 0 {
-		return BatchSummary{}, errors.New(i18n.T(s.lang, "andonLocalOnly"))
+		return BatchSummary{}, errors.New(i18n.T(s.lang, "localOnlyFindings"))
 	}
 	if len(found) == 0 {
 		return BatchSummary{}, fmt.Errorf("no findings for %s", rule)
 	}
 
-	pattern, err := s.andonPattern(rule, prov)
+	pattern, template, err := s.andonPattern(rule, prov)
 	if err != nil {
 		return BatchSummary{}, err
 	}
 
 	var list strings.Builder
 	var claims, scope []string
+	sources := nonEmpty(template)
 	for _, f := range found {
 		claims = append(claims, f.ID)
+		sources = append(sources, nonEmpty(f.Path)...)
 		fmt.Fprintf(&list, "- %s\n", flat(strings.Join(nonEmpty(f.Path, andonDetail(f), f.Compose, andonExcerpt(f)), " | ")))
 		if dir := path.Dir(f.Path); f.Path != "" && !slices.Contains(scope, dir) {
 			scope = append(scope, dir)
@@ -254,30 +256,30 @@ func (s *Service) fromAndon(rule, provider string) (BatchSummary, error) {
 	}
 	slices.Sort(scope)
 	return s.task(TaskInput{Instruction: task + "\n" + list.String() + pattern, Scope: scope, Provider: provider},
-		batch.Batch{Source: batch.SourceAI, Rule: rule, Topic: i18n.T(s.lang, "rule."+rule), Claims: claims})
+		batch.Batch{Source: batch.SourceAI, Rule: rule, Topic: i18n.T(s.lang, "rule."+rule), Claims: claims, Sources: sources})
 }
 
 // andonPattern says what a new note looks like: the template from the settings or, without
-// one, a note that exists. Only services without a note need it.
-func (s *Service) andonPattern(rule string, prov llm.Provider) (string, error) {
+// one, a note that exists. Only services without a note need it. Also returns the template's path.
+func (s *Service) andonPattern(rule string, prov llm.Provider) (string, string, error) {
 	if rule != andon.Missing {
-		return "", nil
+		return "", "", nil
 	}
 	s.cfgMu.Lock()
 	tpl := s.cfg.Andon.Template
 	s.cfgMu.Unlock()
 	if tpl == "" {
-		return "\n" + i18n.T(s.lang, "andonNoTemplate"), nil
+		return "\n" + i18n.T(s.lang, "andonNoTemplate"), "", nil
 	}
 
 	text, exists, err := s.vault.Read(tpl)
 	if err != nil || !exists {
-		return "", errors.New(i18n.T(s.lang, "andonTemplateGone", tpl))
+		return "", "", errors.New(i18n.T(s.lang, "andonTemplateGone", tpl))
 	}
 	if s.vault.LocalOnly(tpl) && !prov.Local() {
-		return "", errors.New(i18n.T(s.lang, "andonTemplateLocal", tpl))
+		return "", "", errors.New(i18n.T(s.lang, "andonTemplateLocal", tpl))
 	}
-	return "\n" + i18n.T(s.lang, "andonTemplate", tpl, text), nil
+	return "\n" + i18n.T(s.lang, "andonTemplate", tpl, text), tpl, nil
 }
 
 // unclaimed returns Andon's findings of a rule that no open batch works on. Notes for local

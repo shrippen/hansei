@@ -96,7 +96,7 @@ func (m *Model) submitInput() tea.Cmd {
 		}
 		return func() tea.Msg {
 			if _, err := m.api.Feedback(in); err != nil {
-				return errMsg{err}
+				return errMsg{refusedTask{err, in.Text}}
 			}
 			return nil
 		}

@@ -14,7 +14,7 @@ import (
 
 var taskTemplates = []string{"template1", "template2", "template3"}
 
-// refusedTask is the error of a task that did not start, with its text.
+// refusedTask is the error of a task or feedback that did not start, with its text.
 type refusedTask struct {
 	error
 	text string

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -31,7 +32,7 @@ const (
 
 // Task starts an AI run that builds a new batch. It returns at once; progress arrives as events.
 func (s *Service) Task(in TaskInput) (BatchSummary, error) {
-	return s.task(in, batch.Batch{Source: batch.SourceAI})
+	return s.task(in, batch.Batch{Source: batch.SourceAI, Sources: []string{}})
 }
 
 // task is Task for a batch with a known origin: b brings the source and, if known, title,
@@ -197,6 +198,7 @@ func (s *Service) finishCreate(id string, prov llm.Provider, out agent.Outcome, 
 		return
 	}
 	addUsage(b, out.Usage, cost)
+	addSources(b, out.Sources)
 	b.Progress = ""
 	b.Updated = s.opts.Now()
 	if out.Title != "" {
@@ -241,6 +243,9 @@ func (s *Service) addProposals(b *batch.Batch, props []agent.Proposal, author ba
 		if !changed {
 			continue
 		}
+		if p.Exists {
+			addSources(b, []string{p.Path})
+		}
 		if !ok {
 			f = &batch.File{Path: p.Path, Base: p.Base, BaseHash: vault.Hash(p.Base), Exists: p.Exists, Status: batch.FileOpen, Decisions: map[string]batch.Decision{}}
 			b.Files = append(b.Files, f)
@@ -255,6 +260,17 @@ func (s *Service) addProposals(b *batch.Batch, props []agent.Proposal, author ba
 		f.Summary = p.Summary
 		f.AddVersion(batch.Version{Content: p.Content, Author: author, Note: note, Changes: p.Changes, Created: s.opts.Now()})
 	}
+}
+
+// addSources keeps whose text the batch holds or the AI got. A new slice: a running round holds a copy.
+// Unknown sources stay unknown.
+func addSources(b *batch.Batch, paths []string) {
+	if b.Sources == nil {
+		return
+	}
+	all := append(append([]string{}, b.Sources...), paths...)
+	slices.Sort(all)
+	b.Sources = slices.Compact(all)
 }
 
 func addUsage(b *batch.Batch, u llm.Usage, cost float64) {
@@ -281,6 +297,10 @@ func (s *Service) Feedback(in FeedbackInput) (batch.Message, error) {
 	if running {
 		s.store.Unlock()
 		return batch.Message{}, ErrRunning
+	}
+	if err := s.barred(b); err != nil {
+		s.store.Unlock()
+		return batch.Message{}, err
 	}
 	scope := batch.Scope(in.Scope)
 	if scope == "" {
@@ -323,6 +343,22 @@ func (s *Service) Feedback(in FeedbackInput) (batch.Message, error) {
 	return msg, nil
 }
 
+// barred is the error for a batch that must not go to its provider (any more).
+func (s *Service) barred(b *batch.Batch) error {
+	prov, err := s.provider(b.Provider)
+	if err != nil {
+		return nil // nothing can be sent; the run reports it
+	}
+	note, barred := agent.Barred(s.env(prov, b.ID), b)
+	if !barred {
+		return nil
+	}
+	if note == "" {
+		return errors.New(i18n.T(s.lang, "barredUnknown"))
+	}
+	return errors.New(i18n.T(s.lang, "barred", note))
+}
+
 // Regenerate asks for a new proposal for one hunk (or the whole file if hunk is empty).
 func (s *Service) Regenerate(id, path, hunk string) (batch.Message, error) {
 	scope := batch.ScopeFile
@@ -342,6 +378,7 @@ func (s *Service) endRevision(id string, prov llm.Provider, out agent.Outcome, r
 		return
 	}
 	addUsage(b, out.Usage, cost)
+	addSources(b, out.Sources)
 	b.Revising, b.Progress, b.Error = false, "", ""
 	b.Updated = s.opts.Now()
 	before := versionCounts(b)
@@ -497,7 +534,12 @@ func (s *Service) RuleBatch(fromBatch, text string) (BatchSummary, error) {
 	b, err := s.store.Get(fromBatch)
 	scope := []string(nil)
 	provider := ""
+	var sources []string
 	if err == nil {
+		err = s.barred(b)
+	}
+	if err == nil {
+		sources = drawn(b)
 		scope, provider = b.Scope, b.Provider
 		if len(scope) == 0 && len(b.Files) > 0 {
 			scope = []string{path.Dir(b.Files[0].Path)}
@@ -513,7 +555,20 @@ func (s *Service) RuleBatch(fromBatch, text string) (BatchSummary, error) {
 		return BatchSummary{}, errors.New(i18n.T(s.lang, "noRulebook"))
 	}
 	return s.task(TaskInput{Instruction: i18n.T(s.lang, "ruleTask", file, text), Scope: []string{path.Dir(file)}, Provider: provider},
-		batch.Batch{Source: batch.SourceRule, Title: i18n.T(s.lang, "ruleTitle"), Topic: "Regeln"})
+		batch.Batch{Source: batch.SourceRule, Title: i18n.T(s.lang, "ruleTitle"), Topic: "Regeln", Sources: sources})
+}
+
+// drawn is what a rule from this batch may quote: all it read and its own notes, also those
+// not written yet: they may be later. Unknown stays unknown.
+func drawn(b *batch.Batch) []string {
+	if b.Sources == nil {
+		return nil
+	}
+	out := append([]string{}, b.Sources...)
+	for _, f := range b.Files {
+		out = append(out, f.Path)
+	}
+	return out
 }
 
 // ruleFile picks the first editable rulebook note for the folders.
@@ -542,7 +597,7 @@ func (s *Service) Estimate(in TaskInput) (Estimate, error) {
 	if err != nil {
 		return Estimate{}, err
 	}
-	book := rules.Rulebook(s.vault, s.cfg, scope)
+	book := rules.Rulebook(s.vault, s.cfg, scope, agent.ReaderOf(prov))
 	chars := promptOverhead*charsPerToken + len(book.Text) + len(in.Instruction)
 	est := Estimate{Local: prov.Local()}
 	for _, n := range s.vault.Notes() {

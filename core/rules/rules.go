@@ -339,8 +339,16 @@ type Book struct {
 	Text  string   `json:"-"`
 }
 
+// Reader is the model that gets the rulebook.
+type Reader int
+
+const (
+	LocalModel    Reader = iota
+	ExternalModel        // never sees notes for local models only
+)
+
 // Rulebook loads the rule notes for the given folders (deduplicated, in config order).
-func Rulebook(v *vault.Vault, c *config.Config, folders []string) Book {
+func Rulebook(v *vault.Vault, c *config.Config, folders []string, reader Reader) Book {
 	var book Book
 	seen := map[string]bool{}
 	if len(folders) == 0 {
@@ -353,6 +361,10 @@ func Rulebook(v *vault.Vault, c *config.Config, folders []string) Book {
 				continue
 			}
 			seen[file] = true
+			if reader == ExternalModel && v.LocalOnly(file) {
+				fmt.Fprintf(&b, "<rulebook path=%q>withheld, only for local models</rulebook>\n", file)
+				continue
+			}
 			text, err := v.ReadRule(file)
 			if err != nil {
 				continue

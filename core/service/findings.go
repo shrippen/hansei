@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 	"path"
 	"slices"
@@ -84,9 +85,20 @@ func (s *Service) FromFinding(rule string, provider string) (BatchSummary, error
 		}
 	}
 
+	prov, err := s.provider(provider)
+	if err != nil {
+		return BatchSummary{}, err
+	}
+	found = slices.DeleteFunc(found, func(f rules.Finding) bool { return s.vault.LocalOnly(f.Path) && !prov.Local() })
+	if len(found) == 0 {
+		return BatchSummary{}, errors.New(i18n.T(s.lang, "localOnlyFindings"))
+	}
+
 	paths := map[string]bool{}
 	var list strings.Builder
+	var sources []string
 	for _, f := range found {
+		sources = append(sources, f.Path)
 		fmt.Fprintf(&list, "- %s:%d %s %s\n", f.Path, f.Line, f.Detail, f.Excerpt)
 		paths[path.Dir(f.Path)] = true
 	}
@@ -97,7 +109,7 @@ func (s *Service) FromFinding(rule string, provider string) (BatchSummary, error
 	sort.Strings(scope)
 	title := i18n.T(s.lang, "rule."+rule)
 	return s.task(TaskInput{Instruction: i18n.T(s.lang, "findingTask", title, list.String()), Scope: scope, Provider: provider},
-		batch.Batch{Source: batch.SourceAI, Rule: rule, Topic: title})
+		batch.Batch{Source: batch.SourceAI, Rule: rule, Topic: title, Sources: slices.Compact(sources)})
 }
 
 // codenameBatch replaces code names that have a configured replacement. ok=false if none has one.
@@ -109,7 +121,7 @@ func (s *Service) codenameBatch(found []rules.Finding) (BatchSummary, bool, erro
 	now := s.opts.Now()
 	b := &batch.Batch{ID: batch.NewID(), Title: i18n.T(s.lang, "codenameTitle"), Topic: i18n.T(s.lang, "rule.codename"),
 		Source: batch.SourceRules, Rule: string(rules.Codename), Status: batch.StatusReview, Created: now, Updated: now,
-		Summary: i18n.T(s.lang, "codenameSummary")}
+		Summary: i18n.T(s.lang, "codenameSummary"), Sources: []string{}}
 
 	paths := make([]string, 0, len(byPath))
 	for p := range byPath {
