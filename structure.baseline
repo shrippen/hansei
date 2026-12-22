@@ -4,7 +4,6 @@
 exclude	kde/qml/Kante/*
 core/rpc/rpc_test.go	TestRoundTrip	ccn=17
 core/service/service_test.go	TestTaskReviewUndo	ccn=19
-core/service/settings.go	SetSettings	ccn=19
 core/service/tasks.go	-	lines=805
 internal/demo/demo.go	seedBatches	ccn=16
 internal/demo/script.go	anonymous__1	ccn=25

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -72,51 +73,59 @@ func (s *Service) folderTree(parent string, depth int) []FolderView {
 	return out
 }
 
+// apply sets what the patch names in c; everything else stays.
+func (p SettingsPatch) apply(c *config.Config) {
+	set(&c.Allow, p.Allow)
+	set(&c.Block, p.Block)
+	set(&c.LocalOnly, p.LocalOnly)
+	set(&c.Provider, p.Provider)
+	set(&c.Checks.Codenames, p.Codenames)
+	set(&c.Checks.Required, p.Required)
+	set(&c.Checks.ReviewDays, p.ReviewDays)
+	set(&c.Rulebooks, p.Rulebooks)
+
+	if p.Style != nil {
+		c.Style = config.Style(*p.Style)
+	}
+	if p.Providers == nil {
+		return
+	}
+	c.Providers = nil
+	for _, pv := range *p.Providers {
+		c.Providers = append(c.Providers, config.Provider{Name: strings.TrimSpace(pv.Name), Kind: config.ProviderKind(pv.Kind),
+			Model: pv.Model, BaseURL: pv.BaseURL, Fallback: pv.Fallback, Local: pv.Local, PriceIn: pv.PriceIn, PriceOut: pv.PriceOut, Currency: pv.Currency})
+	}
+}
+
+// set copies a value the patch names; nil means "not changed".
+func set[T any](to, from *T) {
+	if from != nil {
+		*to = *from
+	}
+}
+
+// storedConfig reads the settings file again, so that values no front end can change survive.
+// Before the first save there is no file: then a copy of the running settings. A file that
+// cannot be read is an error, or saving would overwrite it.
+func (s *Service) storedConfig() (*config.Config, error) {
+	c, err := config.Load(s.cfg.Path())
+	if errors.Is(err, config.ErrNoConfig) {
+		running := *s.cfg
+		return &running, nil
+	}
+	if c == nil {
+		return nil, err
+	}
+	return c, nil // an invalid value may be what the patch repairs; SetSettings validates after it
+}
+
 // SetSettings changes and saves settings. Blocking always wins over allowing.
 func (s *Service) SetSettings(p SettingsPatch) (SettingsView, error) {
-	next := *s.cfg
-	if p.Allow != nil {
-		next.Allow = *p.Allow
+	reload, err := s.storedConfig()
+	if err != nil {
+		return SettingsView{}, err
 	}
-	if p.Block != nil {
-		next.Block = *p.Block
-	}
-	if p.LocalOnly != nil {
-		next.LocalOnly = *p.LocalOnly
-	}
-	if p.Style != nil {
-		next.Style = config.Style(*p.Style)
-	}
-	if p.Codenames != nil {
-		next.Checks.Codenames = *p.Codenames
-	}
-	if p.Required != nil {
-		next.Checks.Required = *p.Required
-	}
-	if p.ReviewDays != nil {
-		next.Checks.ReviewDays = *p.ReviewDays
-	}
-	if p.Rulebooks != nil {
-		next.Rulebooks = *p.Rulebooks
-	}
-	if p.Provider != nil {
-		next.Provider = *p.Provider
-	}
-	if p.Providers != nil {
-		next.Providers = nil
-		for _, pv := range *p.Providers {
-			next.Providers = append(next.Providers, config.Provider{Name: strings.TrimSpace(pv.Name), Kind: config.ProviderKind(pv.Kind),
-				Model: pv.Model, BaseURL: pv.BaseURL, Fallback: pv.Fallback, Local: pv.Local, PriceIn: pv.PriceIn, PriceOut: pv.PriceOut, Currency: pv.Currency})
-		}
-	}
-	reload, _ := config.Load(s.cfg.Path()) // keep the file's path and fields the patch does not cover
-	if reload == nil {
-		reload = s.cfg
-	}
-	reload.Allow, reload.Block, reload.LocalOnly = next.Allow, next.Block, next.LocalOnly
-	reload.Style, reload.Provider, reload.Providers = next.Style, next.Provider, next.Providers
-	reload.Checks.Codenames, reload.Checks.Required, reload.Checks.ReviewDays = next.Checks.Codenames, next.Checks.Required, next.Checks.ReviewDays
-	reload.Rulebooks = next.Rulebooks
+	p.apply(reload)
 	if err := reload.Validate(); err != nil {
 		return SettingsView{}, err
 	}
