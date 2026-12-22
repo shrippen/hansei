@@ -173,7 +173,7 @@ func (m *Model) viewInput() string {
 		label = m.st.chipInfo.Render(m.settingPrompt())
 	}
 	if m.quick != "" {
-		label += m.st.key.Render(" [" + m.t("quick."+quickIndex(m.quick)) + "]")
+		label += m.st.key.Render(" [" + m.reasonLabel(m.quick) + "]")
 	}
 	m.input.Width = max(10, m.w-lipgloss.Width(label)-4)
 	return label + " " + m.input.View()
@@ -411,8 +411,8 @@ func (m *Model) viewThread(w, h int) string {
 			who, st = m.t("ai"), m.st.key
 		}
 		text := msg.Text
-		if msg.Quick != "" {
-			text = "[" + m.t("quick."+quickIndex(msg.Quick)) + "] " + text
+		if label := m.reasonLabel(msg.Quick); label != "" {
+			text = "[" + label + "] " + text
 		}
 		wrapped := wrap(text, w-4)
 		for i, l := range wrapped {
@@ -442,18 +442,19 @@ func (m *Model) viewThread(w, h int) string {
 	}
 
 	// Keep the latest messages visible.
-	room := h - len(lines) - 1
+	var hint []string
+	for _, l := range m.reasonHint(w) {
+		hint = append(hint, m.st.dim.Render(trunc(l, w)))
+	}
+	room := max(0, h-len(lines)-len(hint))
 	if len(body) > room {
 		body = body[len(body)-room:]
 	}
 	lines = append(lines, body...)
-	if m.inKind == inputNone {
-		for len(lines) < h-1 {
-			lines = append(lines, "")
-		}
-		lines = append(lines, m.st.dim.Render(trunc(m.t("quick"), w)))
+	for len(lines) < h-len(hint) {
+		lines = append(lines, "")
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(append(lines, hint...), "\n")
 }
 
 // ---------- Overlays ----------

@@ -92,8 +92,6 @@ a terminal interface and scripts are its front ends.
 
 - Both front ends decide themselves which change and file come next and what is
   folded; they already differ (`AUDIT.md`, finding 1).
-- The quick reasons stand in three places, differently; the core keeps no list
-  (`AUDIT.md`, finding 2).
 - `hansei import` takes a text from `core/i18n` itself instead of from the service
   (not in `AUDIT.md`).
 - `tui/update.go` holds the keys of all screens, `tui/parity.go` parts of five

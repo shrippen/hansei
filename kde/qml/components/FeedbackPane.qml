@@ -79,16 +79,6 @@ ColumnLayout {
         return file.hunks.findIndex(h => h.id === id)
     }
 
-    function quickLabel(code) {
-        switch (code) {
-        case "wrong-fact": return i18n("Wrong fact")
-        case "too-long": return i18n("Too long")
-        case "rulebook": return i18n("Against the rulebook")
-        case "question": return i18n("Question")
-        }
-        return code
-    }
-
     RowLayout {
         Layout.fillWidth: true
         Layout.margins: Kirigami.Units.largeSpacing
@@ -302,9 +292,9 @@ ColumnLayout {
                     onClicked: pane.jump(box.m.path, box.m.hunk || "")
                 },
                 KanteChip {
-                    visible: !!box.m.quick
+                    visible: text !== ""
                     interactive: false
-                    text: box.m.quick ? pane.quickLabel(box.m.quick) : ""
+                    text: pane.store.reasonLabel(box.m.quick)
                     chipColor: KanteStyle.infoColor
                 },
                 KanteChip {
@@ -357,18 +347,18 @@ ColumnLayout {
             }
             Item { Layout.fillWidth: true }
             KanteToolButton {
-                text: pane.quick ? pane.quickLabel(pane.quick) + "  ✕" : i18n("Reason")
+                text: pane.quick ? pane.store.reasonLabel(pane.quick) + "  ✕" : i18n("Reason")
                 icon.name: pane.quick ? "" : "tag"
                 onClicked: pane.quick ? pane.quick = "" : reasons.popup()
                 QQC2.Menu {
                     KantePopupSkin { popup: reasons }
                     id: reasons
                     Repeater {
-                        model: ["wrong-fact", "too-long", "rulebook", "question"]
+                        model: pane.store.reasons.filter(r => r.feedback)
                         delegate: QQC2.MenuItem {
-                            required property string modelData
-                            text: pane.quickLabel(modelData)
-                            onTriggered: pane.quick = modelData
+                            required property var modelData
+                            text: modelData.label
+                            onTriggered: pane.quick = modelData.code
                         }
                     }
                 }

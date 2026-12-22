@@ -58,6 +58,14 @@ var catalog = map[string][2]string{ // key → {de, en}
 	"rule.review":      {"Prüfdatum zu alt", "Review date too old"},
 	"rule.dead-link":   {"Tote Wikilinks", "Dead wikilinks"},
 	"rule.compose":     {"Compose-Kopie im Text", "Compose copy in the text"},
+
+	"reason.wrong-fact": {"Fakt falsch", "Wrong fact"},
+	"reason.unneeded":   {"Unnötig", "Not needed"},
+	"reason.too-long":   {"Zu ausführlich", "Too long"},
+	"reason.rulebook":   {"Passt nicht zum Regelwerk", "Against the rulebook"},
+	"reason.style":      {"Stil", "Style"},
+	"reason.later":      {"Später", "Later"},
+	"reason.question":   {"Rückfrage", "Question"},
 }
 
 // T formats a catalog text.

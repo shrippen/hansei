@@ -309,22 +309,6 @@ msgstr "Dein Text"
 msgid "Change against the vault"
 msgstr "Änderung gegenüber dem Tresor"
 
-#: qml/components/FeedbackPane.qml:84 qml/components/RejectDialog.qml:23
-msgid "Wrong fact"
-msgstr "Fakt falsch"
-
-#: qml/components/FeedbackPane.qml:85 qml/components/RejectDialog.qml:23
-msgid "Too long"
-msgstr "Zu ausführlich"
-
-#: qml/components/FeedbackPane.qml:86
-msgid "Against the rulebook"
-msgstr "Passt nicht zum Regelwerk"
-
-#: qml/components/FeedbackPane.qml:87
-msgid "Question"
-msgstr "Rückfrage"
-
 #: qml/components/FeedbackPane.qml:97
 msgid "Feedback to the AI"
 msgstr "Feedback an die KI"
@@ -698,18 +682,6 @@ msgstr "%1 angenommen · %2 abgelehnt · %3 offen"
 #: qml/components/RejectDialog.qml:16
 msgid "Why reject?"
 msgstr "Warum ablehnen?"
-
-#: qml/components/RejectDialog.qml:23
-msgid "Not needed"
-msgstr "Unnötig"
-
-#: qml/components/RejectDialog.qml:23
-msgid "Style"
-msgstr "Stil"
-
-#: qml/components/RejectDialog.qml:23
-msgid "Later"
-msgstr "Später"
 
 #: qml/components/RejectDialog.qml:44
 msgid "Optional. The reason helps the AI with the next proposal."

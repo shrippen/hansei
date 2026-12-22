@@ -28,6 +28,7 @@ QtObject {
     readonly property string style: status.style || "system"
     readonly property string lang: status.lang || "en"
     readonly property var providers: status.providers || []
+    readonly property var reasons: status.reasons || []   // quick reasons; the core keeps the list
     readonly property var defaultProvider: {
         for (const p of providers) {
             if (p.default) {
@@ -44,6 +45,12 @@ QtObject {
             }
         }
         return n
+    }
+
+    // Name of a quick reason, "" for one the core does not know.
+    function reasonLabel(code) {
+        const found = reasons.find(r => r.code === code)
+        return found ? found.label : ""
     }
 
     signal batchChanged(string id)

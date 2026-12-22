@@ -859,6 +859,7 @@ Kirigami.Page {
 
     RejectDialog {
         id: rejectDialog
+        store: page.store
         onRejectHunk: (hunkIndex, reason, again, quick) => {
             const h = page.file.hunks[hunkIndex]
             page.decide(h.id, "rejected", reason)

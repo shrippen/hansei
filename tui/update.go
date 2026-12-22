@@ -664,8 +664,6 @@ func (m *Model) closeInput() {
 	m.input.Blur()
 }
 
-var quickCodes = map[string]string{"1": "wrong-fact", "2": "too-long", "3": "rulebook", "4": "question"}
-
 func (m *Model) onInputKey(k tea.KeyMsg) tea.Cmd {
 	key := k.String()
 	switch key {
@@ -686,12 +684,7 @@ func (m *Model) onInputKey(k tea.KeyMsg) tea.Cmd {
 	case "enter":
 		return m.submitInput()
 	}
-	if code, ok := quickCodes[key]; ok && m.input.Value() == "" && m.inKind != inputKey && m.inKind != inputSetting {
-		if m.quick == code {
-			m.quick = ""
-		} else {
-			m.quick = code
-		}
+	if m.input.Value() == "" && m.pickReason(key) {
 		return nil
 	}
 	var cmd tea.Cmd
@@ -710,7 +703,7 @@ func (m *Model) submitInput() tea.Cmd {
 	case inputReason:
 		reason := text
 		if reason == "" && quick != "" {
-			reason = m.t("quick." + quickIndex(quick))
+			reason = m.reasonLabel(quick)
 		}
 		h := m.currentHunk()
 		if h == nil {
@@ -758,15 +751,6 @@ func (m *Model) submitInput() tea.Cmd {
 		}
 	}
 	return nil
-}
-
-func quickIndex(code string) string {
-	for k, v := range quickCodes {
-		if v == code {
-			return k
-		}
-	}
-	return "1"
 }
 
 func firstNonEmpty(a, b string) string {

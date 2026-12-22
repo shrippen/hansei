@@ -44,6 +44,15 @@ type StatusView struct {
 	Lang      string         `json:"lang"`
 	Demo      bool           `json:"demo"`
 	Running   int            `json:"running"`
+	Reasons   []ReasonView   `json:"reasons"` // quick reasons for rejecting and feedback
+}
+
+// ReasonView is one quick reason and where it is offered.
+type ReasonView struct {
+	Code     string `json:"code"`
+	Label    string `json:"label"`
+	Reject   bool   `json:"reject"`
+	Feedback bool   `json:"feedback"`
 }
 
 // FileSummary is one file in a batch list.

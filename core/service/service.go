@@ -285,6 +285,7 @@ func (s *Service) Status() (StatusView, error) {
 		Version: s.opts.Version, Vault: s.cfg.Vault, VaultName: filepath.Base(s.cfg.Vault), Allowed: s.cfg.Allow, Blocked: s.cfg.Block, Scopes: s.scopes(),
 		Notes: len(s.vault.Notes()), Scanned: s.vault.Scanned(), Provider: s.cfg.Provider,
 		Providers: s.providerViews(), Style: string(s.cfg.Style), Lang: s.lang, Demo: s.opts.Demo, Running: running,
+		Reasons: reasonViews(s.lang),
 	}, nil
 }
 
