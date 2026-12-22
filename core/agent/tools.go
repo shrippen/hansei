@@ -183,6 +183,9 @@ func (r *run) search(_ context.Context, raw json.RawMessage) (string, error) {
 		}
 		fmt.Fprintf(&b, "%s:%d: %s\n", h.Path, h.Line, r.red.Redact(h.Text))
 	}
+	if n == 0 && len(r.env.Config.LocalOnly) > 0 && !r.env.Provider.Local() {
+		return "no hits; notes for local models only were not searched, so ask the reviewer before you call something missing", nil
+	}
 	if n == 0 {
 		return "no hits", nil
 	}
@@ -268,6 +271,9 @@ func (r *run) proposeEdit(_ context.Context, raw json.RawMessage) (string, error
 	if r.external(p) {
 		return "", errLocalOnly
 	}
+	if r.rejected(p) {
+		return "", fmt.Errorf("the reviewer rejected the changes to %s as a whole; leave it and say so in your reply", p)
+	}
 
 	// Existing notes must have been read first, so the proposal is based on their content.
 	base, read := r.read[p]
@@ -302,6 +308,15 @@ func (r *run) proposeEdit(_ context.Context, raw json.RawMessage) (string, error
 	}
 	r.props[p] = &Proposal{Path: p, Content: content, Summary: in.Summary, Changes: in.Changes, Base: base, Exists: r.exists[p]}
 	return fmt.Sprintf("proposal for %s stored (%s)", p, path.Base(p)), nil
+}
+
+// rejected reports whether the reviewer turned down this note of the batch as a whole.
+func (r *run) rejected(p string) bool {
+	if r.batch == nil {
+		return false
+	}
+	f, ok := r.batch.File(p)
+	return ok && (f.Status == batch.FileSkipped || f.Status == batch.FileUndone)
 }
 
 // newFiles counts notes in the batch after this run (existing batch files plus new proposals).

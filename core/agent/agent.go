@@ -88,10 +88,19 @@ func Revise(ctx context.Context, env Env, b *batch.Batch, feedback batch.Message
 	r := newRun(env, b.Scope, b)
 	var state strings.Builder
 	for _, f := range b.Files {
-		r.read[f.Path] = f.Base
-		r.exists[f.Path] = f.Exists
-		fmt.Fprintf(&state, "<file path=%q status=%q>\n<proposed_content>\n%s\n</proposed_content>\n<decisions>\n%s</decisions>\n</file>\n",
-			f.Path, f.Status, r.red.Redact(f.Latest().Content), decisions(f))
+		r.read[f.Path], r.exists[f.Path] = f.Base, f.Exists
+		tag, content := "proposed_content", f.Latest().Content
+		if f.Status == batch.FileApplied && !r.external(f.Path) {
+			// Already in the vault: what comes now builds on the note as it is.
+			current, exists, err := env.Vault.Read(f.Path)
+			if err != nil {
+				return Outcome{}, err
+			}
+			r.read[f.Path], r.exists[f.Path] = current, exists
+			tag, content = "current_note", current
+		}
+		fmt.Fprintf(&state, "<file path=%q status=%q>\n<%s>\n%s\n</%s>\n<decisions>\n%s</decisions>\n</file>\n",
+			f.Path, f.Status, tag, r.red.Redact(content), tag, decisions(f))
 	}
 	var thread strings.Builder
 	for _, m := range b.Thread {

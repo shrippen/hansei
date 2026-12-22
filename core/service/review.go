@@ -398,7 +398,7 @@ func (s *Service) apply(b *batch.Batch, f *batch.File) (bool, error) {
 		}
 	}
 	if !any {
-		f.Status = batch.FileSkipped
+		f.Status = f.Settled()
 		return false, nil
 	}
 
@@ -420,7 +420,7 @@ func (s *Service) apply(b *batch.Batch, f *batch.File) (bool, error) {
 	if err := s.vault.Write(f.Path, out); err != nil {
 		return false, err
 	}
-	jid, err := s.journal.Add(journal.Entry{Batch: b.ID, Title: b.Title, Path: f.Path, Existed: exists, Before: current, After: out, AfterHash: vault.Hash(out)})
+	jid, err := s.journal.Add(journal.Entry{Batch: b.ID, Title: b.Title, Path: f.Path, Existed: exists, Before: current, After: out, AfterHash: vault.Hash(out), Follows: f.Journal})
 	if err != nil {
 		return true, err
 	}
@@ -542,7 +542,7 @@ func (s *Service) Reopen(id, path string) (FileSummary, error) {
 		return FileSummary{}, err
 	}
 	f.Base, f.BaseHash, f.Exists, f.Status = current, vault.Hash(current), exists, batch.FileOpen
-	f.Decisions = map[string]batch.Decision{}
+	f.Decisions, f.Journal = map[string]batch.Decision{}, ""
 	b.Status = batch.StatusReview
 	b.Updated = s.opts.Now()
 	if err := s.save(b); err != nil {
@@ -560,7 +560,11 @@ func (s *Service) UndoFile(id, path string) (FileSummary, error) {
 	if err != nil {
 		return FileSummary{}, err
 	}
+	last := f.Journal
 	if err := s.undo(b, f); err != nil {
+		if f.Journal != last { // the later write is undone, the earlier one is not
+			s.raise(s.save(b))
+		}
 		return FileSummary{}, err
 	}
 	b.Status = batch.StatusReview
@@ -583,7 +587,7 @@ func (s *Service) UndoBatch(id string) (BatchSummary, error) {
 	}
 	var errs []error
 	for _, f := range b.Files {
-		if f.Status != batch.FileApplied {
+		if f.Status != batch.FileApplied && (f.Status != batch.FileOpen || f.Journal == "") {
 			continue
 		}
 		if err := s.undo(b, f); err != nil {
@@ -600,20 +604,35 @@ func (s *Service) UndoBatch(id string) (BatchSummary, error) {
 	return s.summary(b), errors.Join(errs...)
 }
 
+// undo takes back every write of the batch to a note, the last one first. It stops where
+// somebody else changed the note in between.
 func (s *Service) undo(b *batch.Batch, f *batch.File) error {
-	if f.Status != batch.FileApplied || f.Journal == "" {
+	if f.Journal == "" || f.Status == batch.FileUndone {
 		return fmt.Errorf("%s was not written by this batch", f.Path)
 	}
+	for f.Journal != "" {
+		earlier, err := s.undoWrite(f)
+		if err != nil {
+			return err
+		}
+		f.Journal = earlier
+	}
+	f.Status = batch.FileUndone
+	return nil
+}
+
+// undoWrite takes back the last write and returns the journal entry of the one before.
+func (s *Service) undoWrite(f *batch.File) (string, error) {
 	e, err := s.journal.Get(f.Journal)
 	if err != nil {
-		return err
+		return "", err
 	}
 	current, _, err := s.vault.Read(f.Path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if vault.Hash(current) != e.AfterHash {
-		return errors.New(i18n.T(s.lang, "changedSince", f.Path))
+		return "", errors.New(i18n.T(s.lang, "changedSince", f.Path))
 	}
 	if e.Existed {
 		err = s.vault.Write(f.Path, e.Before)
@@ -621,16 +640,15 @@ func (s *Service) undo(b *batch.Batch, f *batch.File) error {
 		err = s.vault.Remove(f.Path)
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
 	if err := s.journal.MarkUndone(e.ID); err != nil {
-		return err
+		return "", err
 	}
-	f.Status = batch.FileUndone
 	s.repMu.Lock()
 	s.report = nil
 	s.repMu.Unlock()
-	return nil
+	return e.Follows, nil
 }
 
 // Journal lists recent writes.

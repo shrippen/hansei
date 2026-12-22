@@ -45,6 +45,12 @@ func TestLocalOnly(t *testing.T) {
 	if _, err := r.readNote(context.Background(), []byte(`{"path":"IT/Geräte/Nebelhorn.md"}`)); err != nil {
 		t.Errorf("normal note: %v", err)
 	}
+	// No hit says that something was left out, but not whether it matched.
+	for _, word := range []string{"Restore", "gibtesnicht"} {
+		if out, _ := r.search(context.Background(), []byte(`{"query":"`+word+`"}`)); !strings.Contains(out, "were not searched") {
+			t.Errorf("%s: %q", word, out)
+		}
+	}
 }
 
 type externalProvider struct{ llm.Provider }

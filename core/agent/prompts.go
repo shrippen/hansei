@@ -36,7 +36,7 @@ Conversation so far:
 New feedback%s:
 %s%s
 
-Apply the feedback. For every note you change, call propose_edit with the complete new content (based on the vault note as read_note returns it, so it contains all changes you still propose, not only the new ones). Keep accepted changes unless the feedback asks otherwise; drop rejected ones unless the feedback asks for them. If the feedback asks to check other notes too, do so within the scope. Use read_proposal to see a current proposal. Answer the reviewer in finish's reply in one or two sentences.`
+Apply the feedback. For every note you change, call propose_edit with the complete new content (based on the vault note as read_note returns it, so it contains all changes you still propose, not only the new ones). Keep accepted changes unless the feedback asks otherwise; drop rejected ones unless the feedback asks for them. A file with status applied is already in the vault: build on its current_note and propose only what is new. A file with status skipped or undone was rejected as a whole: leave it. If the feedback asks to check other notes too, do so within the scope. Use read_proposal to see a current proposal. Answer the reviewer in finish's reply in one or two sentences.`
 
 // findPrompt: date, scope, language, task. Only report notes, change nothing.
 const findPrompt = `Today is %s.

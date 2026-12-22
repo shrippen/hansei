@@ -228,13 +228,14 @@ func (s *Service) finishCreate(id string, prov llm.Provider, out agent.Outcome, 
 
 // addProposals turns proposals into files/versions of the batch. A proposal without line
 // changes (e.g. only the final newline differs) adds nothing; if a revision drops every change
-// of a file, the file is skipped, so it never blocks the batch.
+// of a file, the file is skipped, so it never blocks the batch. A written note opens again for
+// what comes on top of it, e.g. your answer to a question; a rejected one stays rejected.
 func (s *Service) addProposals(b *batch.Batch, props []agent.Proposal, author batch.Author, note string) {
 	for _, p := range props {
 		f, ok := b.File(p.Path)
 		changed := diff.Compare(p.Base, p.Content).Changed()
 		if ok && !changed && f.Status == batch.FileOpen {
-			f.Status = batch.FileSkipped
+			f.Status = f.Settled()
 			continue
 		}
 		if !changed {
@@ -244,8 +245,12 @@ func (s *Service) addProposals(b *batch.Batch, props []agent.Proposal, author ba
 			f = &batch.File{Path: p.Path, Base: p.Base, BaseHash: vault.Hash(p.Base), Exists: p.Exists, Status: batch.FileOpen, Decisions: map[string]batch.Decision{}}
 			b.Files = append(b.Files, f)
 		}
+		if f.Status == batch.FileApplied {
+			f.Base, f.BaseHash, f.Exists, f.Status = p.Base, vault.Hash(p.Base), p.Exists, batch.FileOpen
+			f.Decisions, f.Reasons = map[string]batch.Decision{}, nil
+		}
 		if f.Status != batch.FileOpen {
-			continue // a finished file is not reopened by a revision
+			continue
 		}
 		f.Summary = p.Summary
 		f.AddVersion(batch.Version{Content: p.Content, Author: author, Note: note, Changes: p.Changes, Created: s.opts.Now()})
