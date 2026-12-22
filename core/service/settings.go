@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"git.arianw.de/shrippen/hansei/core/batch"
 	"git.arianw.de/shrippen/hansei/core/config"
 	"git.arianw.de/shrippen/hansei/core/i18n"
 	"git.arianw.de/shrippen/hansei/core/llm"
@@ -214,7 +213,10 @@ func sectionOf(text, name string) (string, string) {
 
 // SetKey stores an API key for a provider in the keyring.
 func (s *Service) SetKey(provider, key string) error {
-	if _, ok := s.cfg.ProviderByName(provider); !ok && provider != config.AndonKey {
+	if provider == config.AndonHookKey && key != "" && !config.IsWebURL(strings.TrimSpace(key)) {
+		return errors.New(i18n.T(s.lang, "andonHookForm"))
+	}
+	if _, ok := s.cfg.ProviderByName(provider); !ok && !config.AndonName(provider) {
 		return fmt.Errorf("provider %q is not configured", provider)
 	}
 	if err := secrets.Set(provider, strings.TrimSpace(key)); err != nil {
@@ -229,30 +231,9 @@ func (s *Service) SetKey(provider, key string) error {
 		s.docs.mu.Unlock()
 	}
 	s.publish(Event{Kind: EventSettings})
+	if provider == config.AndonHookKey {
+		s.sender.changed.Store(true)
+		s.wakeAndon()
+	}
 	return nil
-}
-
-// writeStatusNote updates the optional status note that andon reads (via the vault sync).
-func (s *Service) writeStatusNote() {
-	if s.cfg.StatusNote == "" || !s.vault.Allowed(s.cfg.StatusNote) {
-		return
-	}
-	s.store.Lock()
-	var review, feedback, done int
-	for _, b := range s.store.All() {
-		switch b.Column() {
-		case batch.ColumnReview:
-			review++
-		case batch.ColumnFeedback:
-			feedback++
-		case batch.ColumnDone:
-			done++
-		}
-	}
-	s.store.Unlock()
-	rep := s.findings(false)
-	var b strings.Builder
-	fmt.Fprintf(&b, "---\nhansei_review: %d\nhansei_feedback: %d\nhansei_done: %d\nhansei_conformity: %.2f\nhansei_updated: %s\n---\n# %s\n",
-		review, feedback, done, rep.Conformity, s.opts.Now().Format("2006-01-02T15:04:05Z07:00"), i18n.T(s.lang, "statusNoteTitle"))
-	s.raise(s.vault.Write(s.cfg.StatusNote, b.String()))
 }

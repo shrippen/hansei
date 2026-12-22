@@ -32,6 +32,8 @@ type andonDocs struct {
 	findings []andon.Finding
 	view     AndonView
 	fetching bool
+
+	sendError string // the last state did not reach Andon
 }
 
 func (s *Service) andonURL() string {
@@ -61,6 +63,9 @@ func (s *Service) andonFindings(refresh bool) ([]andon.Finding, *AndonView) {
 		}
 	}
 	view := s.docs.view
+	if view.Error == "" {
+		view.Error = s.docs.sendError
+	}
 	return out, &view
 }
 

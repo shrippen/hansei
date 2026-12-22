@@ -369,7 +369,6 @@ func (s *Service) afterDecision(b *batch.Batch, f *batch.File, at int) (DecideRe
 	case res.Done:
 		s.publish(Event{Kind: EventToast, Batch: b.ID, Path: undo,
 			Text: strings.TrimPrefix(res.Message+" · ", " · ") + i18n.T(s.lang, "batchDone", b.Title)})
-		s.writeStatusNote()
 	case res.Message != "":
 		s.publish(Event{Kind: EventToast, Batch: b.ID, Path: undo, Text: res.Message})
 	}

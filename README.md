@@ -65,6 +65,10 @@ andon:
 `hansei key set andon` stores a read token of andon in the keyring. Hansei asks at most every ten minutes, or when
 you press *Check again*; notes in blocked folders stay out even if andon names them.
 
+`hansei key set andon-webhook` stores the webhook address of andon's Hansei connection (it holds a secret, so it is
+not in the config). Hansei then sends how many batches wait and are done, the share of notes that follow the rules,
+and the findings it is working on; no note and no title.
+
 AI costs: with a price per provider in the settings, the start page shows the sum of the month. `month_limit`
 (settings, *AI providers*) caps it: from there on Hansei refuses paid runs and stops a running one. Without a
 price nothing is counted; currencies are not converted, the limit holds for each.

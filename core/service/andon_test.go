@@ -33,11 +33,18 @@ type fakeAndon struct {
 	docs  andon.Docs
 	down  bool
 	calls int
+
+	states []map[string]any // bodies of the webhook
+	noHook bool
 }
 
 func (f *fakeAndon) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if r.Method == http.MethodPost {
+		f.hook(w, r)
+		return
+	}
 	f.calls++
 	switch {
 	case f.down:
@@ -46,6 +53,20 @@ func (f *fakeAndon) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 	default:
 		_ = json.NewEncoder(w).Encode(f.docs)
+	}
+}
+
+func (f *fakeAndon) hook(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case f.down:
+		w.WriteHeader(http.StatusBadGateway)
+	case f.noHook || r.URL.Path != hookPath:
+		http.NotFound(w, r)
+	default:
+		var body map[string]map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.states = append(f.states, body["state"])
+		w.WriteHeader(http.StatusNoContent)
 	}
 }
 

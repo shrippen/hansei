@@ -46,6 +46,7 @@ func (s *Service) checkNotes(refresh bool) rules.Report {
 		rep := rules.Check(s.vault, s.cfg, s.opts.Now())
 		s.report = &rep
 		s.reportHistory(s.stats.Conformity(s.opts.Now(), rep.Conformity))
+		s.wakeAndon()
 	}
 	return *s.report
 }

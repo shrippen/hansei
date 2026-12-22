@@ -26,7 +26,7 @@ Konzept und Entwürfe: Artifact „Hansei“ (Konzeptstudie, 27.09.2026). Entsch
 | 01 Review | Diff pro Hunk (zeilen- und wortweise), Annehmen/Ablehnen/Bearbeiten, Schreiben beim letzten Hunk, Journal/Rückgängig, Rebase bei geänderten Notizen, TUI, Dienst, KDE-App | ✓ |
 | 02 KI | Anbieter-Schicht, Geheimnis-Filter, Werkzeuge, Regelwerk pro Ordner, Aufträge, Rückfragen, Feedback-Runden, Kostenschätzung | ✓ |
 | 03 Prüfregeln | Secrets, Codenamen, Pflicht-Frontmatter, Prüfdatum, tote Links, Compose-Kopien; Befund → Batch; Quote, Serie, Abschluss-Moment | ✓ |
-| 04 Automatisierung | `hansei auftrag`, systemd-Timer (`contrib/`), Statusnotiz für andon (`status_note`) | ✓ Hansei-Seite |
+| 04 Automatisierung | `hansei auftrag`, systemd-Timer (`contrib/`) | ✓ Hansei-Seite |
 | 05 Doku-Abgleich mit andon | Feld `Compose`, Bestand nachziehen, Befund-Quelle `andon`, Stand an andon senden (unten) | andon-Seite fertig (07.10.2026), Hansei-Seite offen |
 | 06 Oberfläche | Kante: eigene Chips, Sparkline, Fortschrittsstreifen und Abschnittslabels durch Kante ersetzt, Gespräch als `KanteMessage`; Landing Page `docs/index.html` nach Kante-Vorlage | ✓ |
 
@@ -71,10 +71,10 @@ Schnittstelle (Einzelheiten in `andon/ROADMAP.md`, Phase 15):
   deprecated aber im Repo, später Abweichungen) und macht daraus Batches, mit dem Compose-Auszug von andon als
   Kontext. Hansei braucht keinen eigenen Gitea-Zugang. `hansei befunde` und der Timer in `contrib/` beziehen
   die Quelle ein
-- [ ] **Stand an andon:** nach jeder Änderung an Batches oder Konformität und beim Start den ganzen Stand an
+- [x] **Stand an andon** (Abnahme am echten andon offen)**:** nach jeder Änderung an Batches oder Konformität und beim Start den ganzen Stand an
   die Webhook-Adresse senden (`claimed` aus den offenen Batches mit andon-Befunden); war andon nicht
-  erreichbar, beim nächsten Anlass erneut. Ersetzt die Statusnotiz: `status_note` und `writeStatusNote`
-  entfernen (andon liest sie nicht mehr)
+  erreichbar, beim nächsten Anlass erneut. Webhook-Adresse im Schlüsselbund (`hansei key set andon-webhook`). Ersetzt die
+  Statusnotiz (`status_note` ist entfernt)
 - [ ] **Neue Dienste:** Batch „Notiz für Stack X anlegen“ nach dem Dienstnotiz-Template, Frontmatter aus der
   Compose-Datei vorbefüllt, Fallen/Restore als Rückfrage an mich statt geraten
 - [ ] Demo: Befunde aus einer `demo://`-Quelle mit Studio-Weber-Daten (nur `-tags demo`); passend zur Welt: Stacks unter `code.gitea.stacks`, `Compose` in den `it_docs`-Notizen, Stand unter `code.hansei`

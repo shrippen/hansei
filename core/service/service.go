@@ -83,9 +83,10 @@ type Service struct {
 	repMu  sync.Mutex
 	report *rules.Report
 
-	docs andonDocs
-	ctx  context.Context // ends with Close
-	stop context.CancelFunc
+	docs   andonDocs
+	sender stateSender
+	ctx    context.Context // ends with Close
+	stop   context.CancelFunc
 }
 
 // Open starts the service for a config. It takes an exclusive lock on the data folder.
@@ -109,12 +110,16 @@ func Open(cfg *config.Config, opts Options) (*Service, error) {
 
 	s := &Service{cfg: cfg, opts: opts, lang: i18n.Lang(firstNonEmpty(opts.Lang, cfg.Language)), lock: lock,
 		providers: map[string]llm.Provider{}, subs: map[int]chan Event{}, running: map[string]context.CancelCauseFunc{},
-		live: map[string]liveCost{}}
+		live: map[string]liveCost{}, sender: stateSender{wake: make(chan struct{}, 1)}}
 	s.ctx, s.stop = context.WithCancel(context.Background())
 	if err := s.load(); err != nil {
+		s.stop()
 		lock.Close()
 		return nil, err
 	}
+	s.wg.Add(1)
+	go s.sendStates()
+	s.wakeAndon()
 	return s, nil
 }
 
@@ -221,6 +226,10 @@ func (s *Service) Subscribe() (<-chan Event, func()) {
 
 // publish sends an event without blocking; slow subscribers miss events and refresh later.
 func (s *Service) publish(e Event) {
+	if e.Kind == EventBatch {
+		s.sender.changed.Store(true)
+		s.wakeAndon()
+	}
 	s.subMu.Lock()
 	defer s.subMu.Unlock()
 	if e.Kind == EventError && len(s.subs) == 0 {

@@ -1,10 +1,13 @@
 // Package andon talks to Andon, the homelab dashboard that compares the documentation in the
-// vault with the compose files. It answers what is missing or outdated; it never sees a note.
+// vault with the compose files. It answers what is missing or outdated and hears how far
+// Hansei is; it never sees a note.
 //
 //	GET <url>/api/docs   {"complete": true, "findings": [{"id": "docs.missing:regis/kometa", …}]}
+//	POST <webhook>       {"state": {"review": 2, …, "claimed": ["docs.missing:regis/kometa"]}}
 package andon
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -37,8 +40,12 @@ const (
 // Rules lists the rules in display order.
 var Rules = []string{Missing, Orphan, DeprecatedLive, Drift, NotDeployed, Unknown}
 
-// ErrKey means Andon does not accept the token.
-var ErrKey = errors.New("andon: token rejected")
+var (
+	// ErrKey means Andon does not accept the token.
+	ErrKey = errors.New("andon: token rejected")
+	// ErrHook means Andon does not know the webhook address, e.g. after a new one was made.
+	ErrHook = errors.New("andon: webhook address rejected")
+)
 
 // Docs is Andon's answer. Complete is false while Andon could not read every stack or note:
 // then a finding that is gone is not fixed.
@@ -113,4 +120,42 @@ func bare(err error) error {
 		return ue.Err
 	}
 	return err
+}
+
+// State is what Hansei tells Andon; each one replaces the last.
+type State struct {
+	Review     int      `json:"review"` // batches by column
+	Feedback   int      `json:"feedback"`
+	Done       int      `json:"done"`
+	Conformity float64  `json:"conformity"` // share of notes that follow the rules, 0..1
+	Claimed    []string `json:"claimed"`    // IDs of the findings open batches work on
+}
+
+// Send posts the state to the webhook of Andon's Hansei connection. The address carries its
+// own signature: it is a secret and stands in no error.
+func Send(ctx context.Context, hook string, state State) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	raw, err := json.Marshal(map[string]State{"state": state})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, hook, bytes.NewReader(raw))
+	if err != nil {
+		return fmt.Errorf("andon: %w", bare(err))
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("andon: %w", bare(err))
+	}
+	defer res.Body.Close()
+	switch {
+	case res.StatusCode == http.StatusNotFound:
+		return ErrHook
+	case res.StatusCode >= http.StatusMultipleChoices:
+		return fmt.Errorf("andon: %s", res.Status)
+	}
+	return nil
 }

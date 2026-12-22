@@ -22,7 +22,7 @@ a terminal interface and scripts are its front ends.
 | `core/diff/` | Comparing two texts into changes and rows a front end can draw. |
 | `core/agent/`, `core/llm/` | Turning a task or feedback into proposals; the providers (Claude, OpenAI-compatible, a scripted one without a model for tests). The agent reads the vault, never writes. |
 | `core/rules/`, `core/redact/` | The checks without AI and the rulebook notes; finding and masking secrets before text leaves the machine. |
-| `core/andon/` | Reading what Andon, the homelab dashboard, finds when it compares the notes with the compose files. |
+| `core/andon/` | Reading what Andon, the homelab dashboard, finds when it compares the notes with the compose files, and telling it how far the review is. |
 | `core/config/`, `core/secrets/`, `core/stats/`, `core/i18n/` | Settings file; API keys in the keyring; the daily history; the few texts the core itself produces. |
 | `core/testvault/` | Small vaults for tests. |
 | `tui/` | The terminal interface: screens, keys, drawing. `tui/kante/` is a synced copy of the palette. |
@@ -66,11 +66,10 @@ a terminal interface and scripts are its front ends.
   folders out. The service records every write in the journal, with the text before
   and after.
 - The agent proposes and never writes; only an accepted change reaches the vault,
-  through the service. One exception: the status note for Andon, which the service
-  rewrites itself after a review, without a journal entry.
+  through the service.
 - Text is redacted before it leaves the machine; only `core/llm` talks to a provider.
 - Only `core/andon` talks to Andon. It does not know the vault: the service drops what
-  concerns blocked folders and never sends a note there.
+  concerns blocked folders and sends only counts and the IDs of Andon's own findings.
 - `API`, the method list of `core/rpc` and the client stay equal: a new call is added
   to all three.
 - An error while saving is reported to the front end and never dropped.

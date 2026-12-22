@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -44,8 +45,19 @@ const (
 	dirMode              = 0o700
 )
 
-// AndonKey is the name of Andon's read token in the keyring; no AI provider may have it.
-const AndonKey = "andon"
+// Names of Andon's secrets in the keyring; no AI provider may have them.
+const (
+	AndonKey     = "andon"         // read token
+	AndonHookKey = "andon-webhook" // address that takes Hansei's state
+)
+
+// AndonName reports whether a keyring name belongs to Andon.
+func AndonName(name string) bool { return name == AndonKey || name == AndonHookKey }
+
+// IsWebURL reports whether u is an http or https address.
+func IsWebURL(u string) bool {
+	return strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://")
+}
 
 // Provider is one configured AI backend.
 type Provider struct {
@@ -100,7 +112,6 @@ type Config struct {
 	MonthLimit    float64    `yaml:"month_limit,omitempty" json:"monthLimit"` // most the AI may cost per month and currency; 0: no limit
 	ImportQueue   string     `yaml:"import_queue,omitempty" json:"importQueue,omitempty"`
 	Andon         Andon      `yaml:"andon,omitempty" json:"andon"`
-	StatusNote    string     `yaml:"status_note,omitempty" json:"statusNote,omitempty"`
 
 	path string
 }
@@ -208,10 +219,10 @@ func (c *Config) Validate() error {
 	if _, ok := c.ProviderByName(c.Provider); !ok {
 		return fmt.Errorf("config: provider %q is not configured", c.Provider)
 	}
-	if _, ok := c.ProviderByName(AndonKey); ok {
-		return fmt.Errorf("config: provider name %q is reserved", AndonKey)
+	if i := slices.IndexFunc(c.Providers, func(p Provider) bool { return AndonName(p.Name) }); i >= 0 {
+		return fmt.Errorf("config: provider name %q is reserved", c.Providers[i].Name)
 	}
-	if u := c.Andon.URL; u != "" && !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
+	if u := c.Andon.URL; u != "" && !IsWebURL(u) {
 		return fmt.Errorf("config: andon.url needs http:// or https://: %s", u)
 	}
 	if !(c.MonthLimit >= 0) || math.IsInf(c.MonthLimit, 0) { // NaN is not >= 0

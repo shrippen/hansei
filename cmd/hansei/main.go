@@ -93,7 +93,7 @@ func usage() {
   hansei befunde --batch RULE     make a batch from the findings of a rule, e.g. docs.drift
   hansei auftrag [--in IT/Netzwerk,…] [--provider NAME] [--wait] TEXT
   hansei batches [--json]
-  hansei key set NAME             store an API key (or the token of "andon") from stdin in the keyring
+  hansei key set NAME             store an API key (or for "andon", "andon-webhook") from stdin in the keyring
   hansei import                   read the old review-queue/ (import_queue in the config)
 `)
 	names := make([]string, 0, len(cli.Extra))
