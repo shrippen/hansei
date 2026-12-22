@@ -224,6 +224,9 @@ func (r *run) readProposal(_ context.Context, raw json.RawMessage) (string, erro
 	if err != nil {
 		return "", err
 	}
+	if r.external(p) {
+		return "", errLocalOnly
+	}
 	if prop, ok := r.props[p]; ok {
 		return r.red.Redact(prop.Content), nil
 	}

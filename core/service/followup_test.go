@@ -132,6 +132,15 @@ func TestUndoStepByStep(t *testing.T) {
 	if _, err := s.UndoBatch(id); err == nil {
 		t.Error("undone although you changed the note in between")
 	}
+	if _, err := s.DecideFile(id, newNote, "accepted"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(full); !strings.Contains(string(got), "Meins.") {
+		t.Errorf("accepting again removed your own text: %q", got)
+	}
+	if _, err := s.UndoFile(id, newNote); err != nil {
+		t.Fatal(err)
+	}
 	if got, _ := os.ReadFile(full); string(got) != mine {
 		t.Errorf("note %q", got)
 	}

@@ -634,7 +634,7 @@ func (s *Service) undo(f *batch.File) error {
 	}
 	f.Journal, f.Status = e.Follows, batch.FileUndone
 	if s.written(f) {
-		f.Base, f.BaseHash, f.Exists, f.Status = e.Before, vault.Hash(e.Before), true, batch.FileOpen
+		f.Status = batch.FileOpen // on its old base: what you wrote since is not the AI's to delete
 		f.Decisions = map[string]batch.Decision{}
 	}
 	return nil
