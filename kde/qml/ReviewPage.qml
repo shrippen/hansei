@@ -456,8 +456,8 @@ Kirigami.Page {
             Kirigami.InlineMessage {
                 KanteMessageSkin { message: parent }
                 // The batch says it itself and stops when it is saved: once is enough.
-                readonly property bool twice: visible && page.store.failures.indexOf(text) >= 0
-                onTwiceChanged: if (twice) page.store.failures = page.store.failures.filter(f => f !== text)
+                readonly property bool twice: visible && page.store.failures.some(f => text.indexOf(f) >= 0)
+                onTwiceChanged: if (twice) Qt.callLater(() => page.store.failures = page.store.failures.filter(f => text.indexOf(f) < 0))
                 Layout.fillWidth: true
                 Layout.margins: Kirigami.Units.largeSpacing
                 Layout.bottomMargin: 0
