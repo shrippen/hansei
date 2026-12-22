@@ -152,3 +152,27 @@ func TestMonthLimitStopsRun(t *testing.T) {
 		t.Errorf("%+v", h.Costs)
 	}
 }
+
+// A rule whose run is refused is still offered.
+func TestMonthLimitKeepsSuggestion(t *testing.T) {
+	s := openPaid(t, 2.5)
+	sum, err := s.Task(TaskInput{Instruction: "Secrets raus"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(t, s, sum.ID)
+	b, err := s.store.Get(sum.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Suggestions = []batch.Suggestion{{ID: "s1", Text: "Borg statt Restic", Status: batch.SuggestionOpen}}
+	if err := s.stats.Spent(s.opts.Now(), eur, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Suggestion(sum.ID, "s1", true); err == nil || !strings.Contains(err.Error(), "Monatsgrenze") {
+		t.Errorf("error %v", err)
+	}
+	if v, _ := s.Batch(sum.ID); v.Suggestions[0].Status != batch.SuggestionOpen {
+		t.Errorf("suggestion is %s", v.Suggestions[0].Status)
+	}
+}

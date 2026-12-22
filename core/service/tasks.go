@@ -463,7 +463,27 @@ func (s *Service) Suggestion(id, sid string, accept bool) (BatchSummary, error) 
 		s.publish(Event{Kind: EventBatch, Batch: id})
 		return BatchSummary{}, nil
 	}
-	return s.RuleBatch(id, text)
+	sum, err := s.RuleBatch(id, text)
+	if err != nil {
+		s.reopenSuggestion(id, sid)
+	}
+	return sum, err
+}
+
+// reopenSuggestion offers a rule again whose run did not start, e.g. at the monthly limit.
+func (s *Service) reopenSuggestion(id, sid string) {
+	s.store.Lock()
+	defer s.store.Unlock()
+	b, err := s.store.Get(id)
+	if err != nil {
+		return
+	}
+	for i := range b.Suggestions {
+		if b.Suggestions[i].ID == sid {
+			b.Suggestions[i].Status = batch.SuggestionOpen
+		}
+	}
+	s.raise(s.save(b))
 }
 
 // RuleBatch lets the AI add a convention to the rulebook of the batch's folder, as its own batch.

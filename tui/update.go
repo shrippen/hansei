@@ -2,6 +2,7 @@ package tui
 
 import (
 	"encoding/json"
+	"errors"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -81,8 +82,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.setToast(string(msg))
 		return m, nil
 	case errMsg:
-		m.err = msg.err.Error()
-		m.setToast("")
+		m.onError(msg.err)
 		return m, nil
 	case eventMsg:
 		return m, tea.Batch(m.onEvent(service.Event(msg)), m.waitEvent())
@@ -92,6 +92,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.onKey(msg)
 	}
 	return m, nil
+}
+
+// onError shows an error; the text of a refused task waits for the next try.
+func (m *Model) onError(err error) {
+	var refused refusedTask
+	if errors.As(err, &refused) {
+		m.draft = refused.text
+	}
+	m.err = err.Error()
+	m.setToast("")
 }
 
 // onEvent refreshes what an event touches.

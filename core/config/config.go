@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -213,8 +214,8 @@ func (c *Config) Validate() error {
 	if u := c.Andon.URL; u != "" && !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
 		return fmt.Errorf("config: andon.url needs http:// or https://: %s", u)
 	}
-	if c.MonthLimit < 0 {
-		return fmt.Errorf("config: month_limit is negative: %g", c.MonthLimit)
+	if !(c.MonthLimit >= 0) || math.IsInf(c.MonthLimit, 0) { // NaN is not >= 0
+		return fmt.Errorf("config: month_limit is no amount: %g", c.MonthLimit)
 	}
 	return nil
 }

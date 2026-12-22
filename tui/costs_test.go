@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"git.arianw.de/shrippen/hansei/core/service"
 	"git.arianw.de/shrippen/hansei/core/stats"
 )
@@ -36,12 +38,26 @@ func TestEditMonthLimit(t *testing.T) {
 	for _, c := range []struct {
 		text string
 		want float64
-	}{{"12,5", 12.5}, {"viel", 12.5}, {"-3", 12.5}, {"0", 0}} {
+	}{{"12,5", 12.5}, {"viel", 12.5}, {"nan", 12.5}, {"inf", 12.5}, {"-3", 12.5}, {"0", 0}} {
 		run(m, m.onSettingsKey("enter"))
 		m.input.SetValue(c.text)
 		run(m, m.submitInput())
 		if s, _ := m.api.Settings(); s.MonthLimit != c.want {
 			t.Errorf("%q: limit %v, want %v", c.text, s.MonthLimit, c.want)
 		}
+	}
+}
+
+// A refused task comes back when the task screen opens again.
+func TestRefusedTaskKeepsText(t *testing.T) {
+	m := openReview(t)
+	run(m, m.openTask())
+	m.task.SetValue("Alte Namen ersetzen")
+	m.scopeSel["fehlt"] = true
+	m.status.Scopes = []string{"fehlt"} // not an allowed folder: refused before any run
+	run(m, m.onTaskKey(tea.KeyMsg{Type: tea.KeyCtrlS}))
+	run(m, m.openTask())
+	if got := m.task.Value(); got != "Alte Namen ersetzen" {
+		t.Errorf("text %q", got)
 	}
 }
