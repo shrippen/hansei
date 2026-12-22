@@ -424,8 +424,7 @@ func (s *Service) apply(b *batch.Batch, f *batch.File) (bool, error) {
 	if s.written(f) {
 		earlier = f.Journal
 	}
-	jid, err := s.journal.Add(journal.Entry{Batch: b.ID, Title: b.Title, Path: f.Path, Existed: exists, Before: current, After: out, AfterHash: vault.Hash(out), Follows: earlier,
-		Base: f.Base, BaseExists: f.Exists, Version: f.Current + 1})
+	jid, err := s.journal.Add(journal.Entry{Batch: b.ID, Title: b.Title, Path: f.Path, Existed: exists, Before: current, After: out, AfterHash: vault.Hash(out), Follows: earlier})
 	if err != nil {
 		return true, err
 	}
@@ -624,38 +623,64 @@ func (s *Service) settled(f *batch.File) batch.FileStatus {
 }
 
 // undo takes back the last write of the batch to a note. If an earlier one is still in place,
-// the addition taken back is open again.
+// the note is open again on its present text: the proposal then holds what was taken back and
+// what was still open on top of it, so neither gets lost.
 func (s *Service) undo(f *batch.File) error {
 	if !s.written(f) {
 		return fmt.Errorf("%s was not written by this batch", f.Path)
 	}
-	e, err := s.undoWrite(f)
+	e, err := s.journal.Get(f.Journal)
 	if err != nil {
 		return err
 	}
+	open := f.Status == batch.FileOpen
+	wanted, err := s.wanted(f, e.After)
+	if err != nil {
+		return err
+	}
+	if err := s.undoWrite(f, e); err != nil {
+		return err
+	}
+
 	f.Journal, f.Status = e.Follows, batch.FileUndone
 	if s.written(f) {
-		f.Status = batch.FileOpen // on its old base: what you wrote since is not the AI's to delete
-		f.Decisions = map[string]batch.Decision{}
-		if e.Version > 0 { // a later addition may have replaced the proposal
-			f.Base, f.BaseHash, f.Exists, f.Current = e.Base, vault.Hash(e.Base), e.BaseExists, e.Version-1
+		f.Status = batch.FileOpen
+		f.Base, f.BaseHash, f.Exists = e.Before, vault.Hash(e.Before), e.Existed
+		f.Decisions, f.Reasons = map[string]batch.Decision{}, nil
+	}
+	if (open || f.Status == batch.FileOpen) && wanted != f.Latest().Content {
+		var why []batch.Change // the reasons of every round: the changes come from several
+		for _, v := range f.Versions {
+			why = append(why, v.Changes...)
 		}
+		f.AddVersion(batch.Version{Content: wanted, Author: f.Latest().Author, Changes: why, Created: s.opts.Now()})
 	}
 	return nil
 }
 
-// undoWrite takes back the last write and returns its journal entry.
-func (s *Service) undoWrite(f *batch.File) (journal.Entry, error) {
-	e, err := s.journal.Get(f.Journal)
-	if err != nil {
-		return e, err
+// wanted is the written text with the open proposal, if there is one, on top.
+func (s *Service) wanted(f *batch.File, written string) (string, error) {
+	if f.Status != batch.FileOpen {
+		return written, nil
 	}
+	if vault.Hash(written) == f.BaseHash {
+		return f.Latest().Content, nil
+	}
+	out, err := f.Diff().Rebase(written, func(diff.Hunk) bool { return true })
+	if err != nil {
+		return "", errors.New(i18n.T(s.lang, "stale", f.Path))
+	}
+	return out, nil
+}
+
+// undoWrite puts the text before a write back, if nobody changed the note since.
+func (s *Service) undoWrite(f *batch.File, e journal.Entry) error {
 	current, _, err := s.vault.Read(f.Path)
 	if err != nil {
-		return e, err
+		return err
 	}
 	if vault.Hash(current) != e.AfterHash {
-		return e, errors.New(i18n.T(s.lang, "changedSince", f.Path))
+		return errors.New(i18n.T(s.lang, "changedSince", f.Path))
 	}
 	if e.Existed {
 		err = s.vault.Write(f.Path, e.Before)
@@ -663,15 +688,15 @@ func (s *Service) undoWrite(f *batch.File) (journal.Entry, error) {
 		err = s.vault.Remove(f.Path)
 	}
 	if err != nil {
-		return e, err
+		return err
 	}
 	if err := s.journal.MarkUndone(e.ID); err != nil {
-		return e, err
+		return err
 	}
 	s.repMu.Lock()
 	s.report = nil
 	s.repMu.Unlock()
-	return e, nil
+	return nil
 }
 
 // Journal lists recent writes.
