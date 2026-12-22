@@ -98,8 +98,7 @@ Kirigami.Page {
             }
             batch = r
             if (!r.files.some(f => f.path === store.path)) {
-                const open = r.files.find(f => f.status === "open" || f.status === "stale")
-                store.path = (open || r.files[0] || { path: "" }).path
+                store.path = r.first
             }
             loadFile()
         })
@@ -119,7 +118,7 @@ Kirigami.Page {
             const same = file && file.path === r.path && file.batch === r.batch
             file = r
             if (!same) {
-                hunk = firstOpen()
+                hunk = r.first
                 diff.expanded = {}
                 page.context = 3
             }
@@ -142,25 +141,6 @@ Kirigami.Page {
         store.batchID = reviewable.length > 0 ? reviewable[0].id : ""
         store.path = ""
         loadBatch()
-    }
-
-    function firstOpen() {
-        if (!file) {
-            return 0
-        }
-        const i = file.hunks.findIndex(h => h.state === "pending")
-        return i < 0 ? 0 : i
-    }
-
-    function nextOpen() {
-        const n = file ? file.hunks.length : 0
-        for (let i = 1; i <= n; i++) {
-            const j = (hunk + i) % n
-            if (file.hunks[j].state === "pending") {
-                return j
-            }
-        }
-        return hunk
     }
 
     function current() {
@@ -214,14 +194,13 @@ Kirigami.Page {
             doneDialog.open()
         }
         if (r.written || r.skipped) {
-            const next = batch ? batch.files.find(f => f.path !== store.path && (f.status === "open" || f.status === "stale")) : null
-            if (next) {
-                store.path = next.path
+            if (r.nextFile) {
+                store.path = r.nextFile
             }
             loadBatch()
             return
         }
-        hunk = nextOpen()
+        hunk = r.next
         loadFile()
     }
 

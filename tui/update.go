@@ -40,7 +40,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		keep := m.file != nil && m.file.Path == f.Path && m.file.Batch == f.Batch
 		m.file = &f
 		if !keep {
-			m.hunk, m.scroll = m.firstOpenHunk(), 0
+			m.hunk, m.scroll = f.First, 0
 		}
 		m.hunk = clamp(m.hunk, 0, len(f.Hunks)-1)
 		m.scrollToHunk()
@@ -162,7 +162,7 @@ func (m *Model) pickBatch() tea.Cmd {
 	return m.loadBatch(m.batchID)
 }
 
-// pickFile keeps the current file or selects the first open one.
+// pickFile keeps the current file or takes the one the batch opens with.
 func (m *Model) pickFile() tea.Cmd {
 	if m.batch == nil || len(m.batch.Files) == 0 {
 		m.path, m.file = "", nil
@@ -173,26 +173,8 @@ func (m *Model) pickFile() tea.Cmd {
 			return m.loadFile()
 		}
 	}
-	m.path = m.batch.Files[0].Path
-	for _, f := range m.batch.Files {
-		if f.Status == "open" || f.Status == "stale" {
-			m.path = f.Path
-			break
-		}
-	}
+	m.path = m.batch.First
 	return m.loadFile()
-}
-
-func (m *Model) firstOpenHunk() int {
-	if m.file == nil {
-		return 0
-	}
-	for i, h := range m.file.Hunks {
-		if h.State == "pending" {
-			return i
-		}
-	}
-	return 0
 }
 
 func (m *Model) afterDecide(r service.DecideResult) tea.Cmd {
@@ -205,39 +187,13 @@ func (m *Model) afterDecide(r service.DecideResult) tea.Cmd {
 	cmds := []tea.Cmd{m.loadBatch(m.batchID), m.loadBatches(), m.loadHome()}
 	if r.Written || r.Skipped {
 		// Move on to the next open file of the batch.
-		if next := m.nextOpenFile(); next != "" {
-			m.path = next
+		if r.NextFile != "" {
+			m.path = r.NextFile
 		}
 		return tea.Batch(cmds...)
 	}
-	m.hunk = m.nextOpenHunk()
+	m.hunk = r.Next
 	return tea.Batch(append(cmds, m.loadFile())...)
-}
-
-func (m *Model) nextOpenHunk() int {
-	if m.file == nil {
-		return 0
-	}
-	n := len(m.file.Hunks)
-	for i := 1; i <= n; i++ {
-		j := (m.hunk + i) % n
-		if m.file.Hunks[j].State == "pending" && j != m.hunk {
-			return j
-		}
-	}
-	return m.hunk
-}
-
-func (m *Model) nextOpenFile() string {
-	if m.batch == nil {
-		return ""
-	}
-	for _, f := range m.batch.Files {
-		if f.Path != m.path && (f.Status == "open" || f.Status == "stale") {
-			return f.Path
-		}
-	}
-	return ""
 }
 
 func (m *Model) onMouse(msg tea.MouseMsg) tea.Cmd {

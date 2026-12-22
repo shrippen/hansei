@@ -99,6 +99,7 @@ type BatchView struct {
 	Thread      []batch.Message    `json:"thread"`
 	Suggestions []batch.Suggestion `json:"suggestions"`
 	Found       []batch.Found      `json:"found"`
+	First       string             `json:"first"` // file to show when the batch opens
 }
 
 // HunkView is one hunk with its state and explanation.
@@ -115,6 +116,7 @@ type HunkView struct {
 	NewStart int    `json:"newStart"`
 	NewCount int    `json:"newCount"`
 	Feedback int    `json:"feedback"` // thread messages about this hunk
+	Folded   bool   `json:"folded"`   // decided: only its header shows unless it is current or opened by hand
 }
 
 // VersionView is one version of a file.
@@ -135,7 +137,9 @@ type FileView struct {
 	Summary  string        `json:"summary,omitempty"`
 	Mode     string        `json:"mode"`
 	Rows     []diff.Row    `json:"rows"`
+	Folds    [][]int       `json:"folds"` // per row: hidden when all these hunks are folded, see folds
 	Hunks    []HunkView    `json:"hunks"`
+	First    int           `json:"first"` // hunk to show when the file opens
 	Versions []VersionView `json:"versions"`
 	Current  int           `json:"current"` // version number shown
 	Content  string        `json:"content"` // proposed content (masked unless revealed)
@@ -152,12 +156,14 @@ type CompareView struct {
 
 // DecideResult reports what a decision caused.
 type DecideResult struct {
-	File    FileSummary  `json:"file"`
-	Batch   BatchSummary `json:"batch"`
-	Written bool         `json:"written"`
-	Skipped bool         `json:"skipped"`
-	Done    bool         `json:"done"` // the batch is finished
-	Message string       `json:"message,omitempty"`
+	File     FileSummary  `json:"file"`
+	Batch    BatchSummary `json:"batch"`
+	Next     int          `json:"next"`     // next open change of the file
+	NextFile string       `json:"nextFile"` // next open file once this one is finished, "" if none
+	Written  bool         `json:"written"`
+	Skipped  bool         `json:"skipped"`
+	Done     bool         `json:"done"` // the batch is finished
+	Message  string       `json:"message,omitempty"`
 }
 
 // FindingsView is the rule report with display titles.

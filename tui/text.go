@@ -69,6 +69,7 @@ var texts = map[string][2]string{
 	"noBatches":          {"Keine offenen Batches. n: neuer Auftrag, s: Befunde auf der Startseite.", "No open batches. n: new task, s: findings on the start page."},
 	"noFile":             {"Keine Datei gewählt.", "No file selected."},
 	"hunk":               {"Änderung %d/%d", "Change %d/%d"},
+	"hunkRange":          {"Änderungen %d–%d/%d", "Changes %d–%d/%d"},
 	"version":            {"v%d von %d", "v%d of %d"},
 	"stale":              {"Notiz wurde seit dem Vorschlag geändert", "Note changed since the proposal"},
 	"gap":                {"⋯ %d unveränderte Zeilen", "⋯ %d unchanged lines"},

@@ -191,11 +191,6 @@ func sortedKeys(mp map[string]int) []string {
 	return keys
 }
 
-// collapsed: decided changes other than the current one show only their header.
-func (m *Model) collapsed(f *service.FileView, i int) bool {
-	return i >= 0 && i < len(f.Hunks) && i != m.hunk && f.Hunks[i].State != "pending"
-}
-
 func (m *Model) loadRule() tea.Cmd {
 	h := m.currentHunk()
 	if h == nil || h.Rule == "" {

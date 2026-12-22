@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"git.arianw.de/shrippen/hansei/core/batch"
@@ -51,7 +52,8 @@ func (s *Service) Batch(id string) (BatchView, error) {
 		thread[i] = m
 	}
 	return BatchView{BatchSummary: s.summary(b), Instruction: redact.Mask(b.Instruction), Summary: b.Summary,
-		Scope: append([]string{}, b.Scope...), Thread: thread, Suggestions: suggestions, Found: append([]batch.Found{}, b.Found...)}, nil
+		Scope: append([]string{}, b.Scope...), Thread: thread, Suggestions: suggestions, Found: append([]batch.Found{}, b.Found...),
+		First: firstFile(b)}, nil
 }
 
 func (s *Service) summary(b *batch.Batch) BatchSummary {
@@ -160,9 +162,11 @@ func (s *Service) fileView(b *batch.Batch, f *batch.File, mode string, context i
 		fv.Hunks = append(fv.Hunks, HunkView{
 			ID: h.ID, Index: h.Index, Heading: h.Heading, State: string(f.Decision(h.ID)), Reason: reason, Rule: rule,
 			Rejected: f.Reasons[h.ID], OldStart: h.OldStart + 1, OldCount: len(h.OldLines), NewStart: h.NewStart + 1,
-			NewCount: len(h.NewLines), Feedback: feedback[h.ID],
+			NewCount: len(h.NewLines), Feedback: feedback[h.ID], Folded: f.Decision(h.ID) != batch.Pending,
 		})
 	}
+	fv.Folds = folds(fv.Rows, fv.Hunks)
+	fv.First = nextHunk(f, -1)
 	for _, v := range f.Versions {
 		fv.Versions = append(fv.Versions, VersionView{N: v.N, Author: string(v.Author), Note: v.Note, Created: v.Created})
 	}
@@ -265,13 +269,8 @@ func (s *Service) Decide(id, path, hunk, decision, reason string) (DecideResult,
 	if err := s.editable(b, f); err != nil {
 		return DecideResult{}, err
 	}
-	found := false
-	for _, h := range f.Diff().Hunks {
-		if h.ID == hunk {
-			found = true
-		}
-	}
-	if !found {
+	at := slices.IndexFunc(f.Diff().Hunks, func(h diff.Hunk) bool { return h.ID == hunk })
+	if at < 0 {
 		return DecideResult{}, ErrNoHunk
 	}
 
@@ -289,7 +288,7 @@ func (s *Service) Decide(id, path, hunk, decision, reason string) (DecideResult,
 	if before == batch.Pending && d != batch.Pending {
 		s.reportHistory(s.stats.Reviewed(s.opts.Now(), 1))
 	}
-	return s.afterDecision(b, f)
+	return s.afterDecision(b, f, at)
 }
 
 // DecideFile accepts or rejects all open hunks of a file at once.
@@ -312,7 +311,7 @@ func (s *Service) DecideFile(id, path, decision string) (DecideResult, error) {
 		n++
 	}
 	s.reportHistory(s.stats.Reviewed(s.opts.Now(), n))
-	return s.afterDecision(b, f)
+	return s.afterDecision(b, f, 0)
 }
 
 func (s *Service) editable(b *batch.Batch, f *batch.File) error {
@@ -329,8 +328,8 @@ func (s *Service) editable(b *batch.Batch, f *batch.File) error {
 }
 
 // afterDecision writes a fully decided file and closes the batch when nothing is open.
-func (s *Service) afterDecision(b *batch.Batch, f *batch.File) (DecideResult, error) {
-	var res DecideResult
+func (s *Service) afterDecision(b *batch.Batch, f *batch.File, at int) (DecideResult, error) {
+	res := DecideResult{Next: nextHunk(f, at)}
 	b.Updated = s.opts.Now()
 
 	if f.Open() == 0 {
@@ -343,6 +342,7 @@ func (s *Service) afterDecision(b *batch.Batch, f *batch.File) (DecideResult, er
 		}
 		res.Written = written
 		res.Skipped = !written
+		res.NextFile = nextFile(b, f.Path)
 		if written {
 			res.Message = i18n.T(s.lang, "written", f.Path)
 		} else {

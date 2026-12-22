@@ -81,67 +81,29 @@ Item {
         hOffset = Math.max(0, Math.min(hMax, hOffset + delta))
     }
 
-    function hunkState(i) {
-        return file && file.hunks[i] ? file.hunks[i].state : "pending"
-    }
-
+    /** Shows only its header: folded by the core, not opened by hand, not the current one. */
     function collapsed(i) {
-        return headers && i >= 0 && hunkState(i) !== "pending" && !expanded[i] && i !== currentHunk
+        return headers && !!file && !!file.hunks[i] && file.hunks[i].folded && !expanded[i] && i !== currentHunk
     }
 
-    /** Per row: hidden, and for a folded header how many neighbours it stands for. */
+    /** Applies the folds of the core: per row whether it is hidden, and for how many changes a header stands. */
     function computePlan() {
-        const n = rows.length
-        const out = new Array(n)
-        const prevH = new Array(n)
-        const nextH = new Array(n)
-        let h = -1
-        for (let i = 0; i < n; i++) {
-            if (rows[i].kind === "hunk") {
-                h = rows[i].hunk
-            }
-            prevH[i] = h
+        const out = rows.map(() => ({ hidden: false, group: 0 }))
+        if (!headers) {
+            rows.forEach((r, i) => out[i].hidden = r.kind === "hunk")
+            return out
         }
-        h = -1
-        for (let i = n - 1; i >= 0; i--) {
-            if (rows[i].kind === "hunk") {
-                h = rows[i].hunk
-            }
-            nextH[i] = h
-        }
-        for (let i = 0; i < n; i++) {
-            const r = rows[i]
-            let hidden = false
-            if (r.kind === "hunk") {
-                hidden = !headers
-            } else if (r.hunk >= 0) {
-                hidden = collapsed(r.hunk)
-            } else if (headers) {
-                // Context between folded changes (or the file edge) folds with them.
-                const p = prevH[i], q = nextH[i]
-                hidden = (p >= 0 || q >= 0) && (p < 0 || collapsed(p)) && (q < 0 || collapsed(q))
-            }
-            out[i] = { hidden: hidden, group: 1 }
-        }
-        // Neighbouring folded changes with the same decision share the first header.
-        let leader = -1
-        let lastVisible = -1
-        for (let i = 0; i < n; i++) {
-            if (out[i].hidden) {
+        let leader = 0
+        for (let i = 0; i < rows.length; i++) {
+            const folds = file.folds[i] || []   // rows may be one update ahead of the file
+            out[i].hidden = folds.length > 0 && folds.every(collapsed)
+            if (rows[i].kind !== "hunk") {
                 continue
             }
-            const r = rows[i]
-            if (r.kind === "hunk" && collapsed(r.hunk)) {
-                if (leader >= 0 && lastVisible === leader && hunkState(rows[leader].hunk) === hunkState(r.hunk)) {
-                    out[i].hidden = true
-                    out[leader].group++
-                    continue
-                }
+            if (!out[i].hidden) {
                 leader = i
-            } else {
-                leader = -1
             }
-            lastVisible = i
+            out[leader].group++
         }
         return out
     }
