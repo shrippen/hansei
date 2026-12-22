@@ -67,3 +67,18 @@ func TestSendRedirect(t *testing.T) {
 		t.Error("a redirect counts as sent")
 	}
 }
+
+// A redirect, e.g. to a login on another port, must not carry the token along.
+func TestFetchRedirect(t *testing.T) {
+	seen := ""
+	login := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = r.Header.Get("Authorization")
+		_, _ = w.Write([]byte("{}"))
+	}))
+	defer login.Close()
+	srv := httptest.NewServer(http.RedirectHandler(login.URL, http.StatusFound))
+	defer srv.Close()
+	if _, err := Fetch(context.Background(), srv.URL, "geheim"); err == nil || seen != "" {
+		t.Errorf("error %v, the other server saw %q", err, seen)
+	}
+}

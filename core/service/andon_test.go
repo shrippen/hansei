@@ -221,7 +221,7 @@ func TestAndonBatchClaims(t *testing.T) {
 func TestAndonLocalOnly(t *testing.T) {
 	s, _, prompts := openAndon(t, andon.Docs{Complete: true, Findings: []andon.Finding{drift(nextcloud)}},
 		func(c *config.Config) { c.LocalOnly = []string{"IT/Dienste"} })
-	if _, err := s.FromFinding(andon.Drift, ""); err == nil || len(*prompts) != 0 {
+	if _, err := s.FromFinding(andon.Drift, ""); err == nil || !strings.Contains(err.Error(), "nur lokal bearbeitet") || len(*prompts) != 0 {
 		t.Errorf("sent: %v %v", err, *prompts)
 	}
 }

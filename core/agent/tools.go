@@ -131,6 +131,14 @@ func (r *run) external(p string) bool {
 	return r.env.Vault.LocalOnly(p) && !r.env.Provider.Local()
 }
 
+// withheld reports whether a note of the batch must not reach this provider (any more): its
+// folder was blocked or set to local models only since.
+func (r *run) withheld(p string) bool {
+	return !r.env.Vault.Allowed(p) || r.external(p)
+}
+
+var errWithheld = errors.New("this note must not be sent to this model; leave it unchanged")
+
 var errLocalOnly = errors.New("this note may only be sent to a local model; leave it unchanged")
 
 func (r *run) listNotes(_ context.Context, raw json.RawMessage) (string, error) {
@@ -224,8 +232,8 @@ func (r *run) readProposal(_ context.Context, raw json.RawMessage) (string, erro
 	if err != nil {
 		return "", err
 	}
-	if r.external(p) {
-		return "", errLocalOnly
+	if r.withheld(p) {
+		return "", errWithheld
 	}
 	if prop, ok := r.props[p]; ok {
 		return r.red.Redact(prop.Content), nil

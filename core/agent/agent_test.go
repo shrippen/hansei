@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"git.arianw.de/shrippen/hansei/core/batch"
+	"git.arianw.de/shrippen/hansei/core/config"
 	"git.arianw.de/shrippen/hansei/core/llm"
 	"git.arianw.de/shrippen/hansei/core/testvault"
 	"git.arianw.de/shrippen/hansei/core/vault"
@@ -72,11 +73,21 @@ func TestHugeNoteIsNotEditable(t *testing.T) {
 	}
 }
 
-// A folder set to local models only after the batch was made: its text stays here.
-func TestReviseLocalOnly(t *testing.T) {
+// A folder set to local models only, or blocked, after the batch was made: its text stays here
+// and the rest of the batch can still be revised.
+func TestReviseWithheld(t *testing.T) {
+	const folder = "IT/Anleitungen"
+	for _, status := range []batch.FileStatus{batch.FileOpen, batch.FileApplied} {
+		reviseWithheld(t, status, func(c *config.Config) { c.LocalOnly = []string{folder} })
+		reviseWithheld(t, status, func(c *config.Config) { c.Block = append(c.Block, folder) })
+	}
+}
+
+func reviseWithheld(t *testing.T, status batch.FileStatus, setup func(*config.Config)) {
+	t.Helper()
 	const rel = "IT/Anleitungen/Restore.md"
 	c := testvault.New(t)
-	c.LocalOnly = []string{"IT/Anleitungen"}
+	setup(c)
 	v, _ := vault.Open(c)
 	_ = v.Scan()
 	seen := ""
@@ -85,9 +96,9 @@ func TestReviseLocalOnly(t *testing.T) {
 		seen = req.Prompt + out
 		return "ok", nil
 	})}
-	b := &batch.Batch{Files: []*batch.File{{Path: rel, Status: batch.FileOpen, Base: "alt", Versions: []batch.Version{{Content: "privater Text"}}}}}
+	b := &batch.Batch{Files: []*batch.File{{Path: rel, Status: status, Base: "alt", Versions: []batch.Version{{Content: "privater Text"}}}}}
 	if _, err := Revise(context.Background(), Env{Vault: v, Config: c, Provider: prov, Now: time.Now()}, b, batch.Message{Text: "kürzer"}); err != nil {
-		t.Fatal(err)
+		t.Errorf("%s: %v", status, err)
 	}
 	if strings.Contains(seen, "privater Text") || !strings.Contains(seen, rel) {
 		t.Errorf("prompt: %s", seen)

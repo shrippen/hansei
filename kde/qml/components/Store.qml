@@ -133,7 +133,8 @@ QtObject {
     }
 
     function amount(value, currency) {
-        return value.toLocaleString(Qt.locale(), "f", 2) + " " + (currency === "EUR" ? "€" : "$")
+        const signs = { "": "$", USD: "$", EUR: "€" }
+        return value.toLocaleString(Qt.locale(), "f", 2) + " " + (signs[currency || ""] || currency)
     }
 
     // Token use of a batch, live while the AI works.

@@ -83,6 +83,10 @@ type Change struct {
 	From  string `json:"from"` // compose or komodo
 }
 
+// client follows no redirect: it would carry the token to another port, a POST would become a
+// GET, and a login page would count as success.
+var client = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
 // Fetch reads the findings. The token travels in a header, so no error and no log shows it.
 func Fetch(ctx context.Context, base, token string) (Docs, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -93,7 +97,7 @@ func Fetch(ctx context.Context, base, token string) (Docs, error) {
 	}
 	req.Header.Set(authHeader, bearer+token)
 
-	res, err := http.DefaultClient.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return Docs{}, fmt.Errorf("andon: %w", bare(err))
 	}
@@ -131,9 +135,6 @@ type State struct {
 	Claimed    []string `json:"claimed"`    // IDs of the findings open batches work on
 }
 
-// poster follows no redirect: the POST would become a GET, and a login page count as success.
-var poster = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-
 // Send posts the state to the webhook of Andon's Hansei connection. The address carries its
 // own signature: it is a secret and stands in no error.
 func Send(ctx context.Context, hook string, state State) error {
@@ -149,7 +150,7 @@ func Send(ctx context.Context, hook string, state State) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	res, err := poster.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("andon: %w", bare(err))
 	}
