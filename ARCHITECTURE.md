@@ -23,6 +23,7 @@ a terminal interface and scripts are its front ends.
 | `core/agent/`, `core/llm/` | Turning a task or feedback into proposals; the providers (Claude, OpenAI-compatible, a scripted one without a model for tests). The agent reads the vault, never writes. |
 | `core/rules/`, `core/redact/` | The checks without AI and the rulebook notes; finding and masking secrets before text leaves the machine. |
 | `core/andon/` | Reading what Andon, the homelab dashboard, finds when it compares the notes with the compose files, and telling it how far the review is. |
+| `core/update/` | Asking the public list of releases whether a newer Hansei exists. |
 | `core/config/`, `core/secrets/`, `core/stats/`, `core/i18n/` | Settings file; API keys in the keyring; the daily history; the few texts the core itself produces. |
 | `core/testvault/` | Small vaults for tests. |
 | `tui/` | The terminal interface: screens, keys, drawing. `tui/kante/` is a synced copy of the palette. |
@@ -51,6 +52,7 @@ a terminal interface and scripts are its front ends.
  (agent reads core/vault too, through its tools)
 
  core/service ─► core/andon ─► Andon in the home network
+ core/service ─► core/update ─► the public list of releases
 ```
 
 - A front end knows the core through `service.API` only, in process or over the
@@ -70,6 +72,7 @@ a terminal interface and scripts are its front ends.
 - Text is redacted before it leaves the machine; only `core/llm` talks to a provider.
 - Only `core/andon` talks to Andon. It does not know the vault: the service drops what
   concerns blocked folders and sends only counts and the IDs of Andon's own findings.
+- Only `core/update` asks for releases: one plain GET a day that tells nothing about the user.
 - `API`, the method list of `core/rpc` and the client stay equal: a new call is added
   to all three.
 - An error while saving is reported to the front end and never dropped.

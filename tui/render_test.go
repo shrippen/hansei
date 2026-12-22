@@ -11,6 +11,7 @@ import (
 
 	"git.arianw.de/shrippen/hansei/core/service"
 	"git.arianw.de/shrippen/hansei/core/testvault"
+	"git.arianw.de/shrippen/hansei/core/update"
 )
 
 var ansiRe = regexp.MustCompile(`\x1b\[[0-9;:]*[A-Za-z]`)
@@ -178,4 +179,42 @@ func TestParityFeatures(t *testing.T) {
 		t.Fatal("journal diff not shown")
 	}
 	render(t, m, "journal-diff")
+}
+
+// A newer release shows on the start page until you hide it.
+func TestUpdateLine(t *testing.T) {
+	m := startModel(t)
+	m.home.Update = &update.Release{Version: "9.9.9", URL: "https://example/9.9.9"}
+	m.screen = scrStart
+	if out := render(t, m, "update"); !strings.Contains(out, "9.9.9 ist da: https://example/9.9.9") {
+		t.Errorf("no hint:\n%s", out)
+	}
+	run(m, m.onStartKey("u"))
+	if m.home.Update != nil {
+		t.Error("still there")
+	}
+}
+
+func TestUpdateSetting(t *testing.T) {
+	m := startModel(t)
+	m.settings.UpdateOffered, m.settings.UpdateCheck = true, true
+	m.si = len(m.settingsRows()) - 1
+	run(m, m.onSettingsKey(" "))
+	if m.settings.UpdateCheck {
+		t.Error("still on")
+	}
+}
+
+// startModel is a terminal interface that has just started.
+func startModel(t *testing.T) *Model {
+	t.Helper()
+	svc, err := service.Open(testvault.New(t), service.Options{DataDir: t.TempDir(), Lang: "de"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(svc.Close)
+	m := New(svc, "de", "kante")
+	m.Update(tea.WindowSizeMsg{Width: 150, Height: 40})
+	run(m, tea.Batch(m.loadStatus(), m.loadHome(), m.loadSettings()))
+	return m
 }

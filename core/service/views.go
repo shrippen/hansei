@@ -8,6 +8,7 @@ import (
 	"git.arianw.de/shrippen/hansei/core/diff"
 	"git.arianw.de/shrippen/hansei/core/rules"
 	"git.arianw.de/shrippen/hansei/core/stats"
+	"git.arianw.de/shrippen/hansei/core/update"
 )
 
 // Views are the JSON shapes the UIs (TUI, KDE app, scripts) receive. They carry display
@@ -195,6 +196,7 @@ type HomeView struct {
 	Costs        []stats.MonthCost `json:"costs"`      // AI costs of this month, one entry per currency
 	MonthLimit   float64           `json:"monthLimit"` // 0: no limit
 	Andon        *AndonView        `json:"andon,omitempty"`
+	Update       *update.Release   `json:"update,omitempty"` // a newer release to point at
 }
 
 // Estimate is the expected size of a task.
@@ -246,6 +248,8 @@ type SettingsView struct {
 	MaxBatchFiles int                 `json:"maxBatchFiles"`
 	ReviewDays    int                 `json:"reviewDays"`
 	MonthLimit    float64             `json:"monthLimit"`
+	UpdateCheck   bool                `json:"updateCheck"`
+	UpdateOffered bool                `json:"updateOffered"` // false: a store build, the demo or HANSEI_UPDATE_CHECK=0
 	ReviewField   string              `json:"reviewField"`
 	Codenames     map[string]string   `json:"codenames"`
 	Required      map[string][]string `json:"required"`
@@ -256,17 +260,18 @@ type SettingsView struct {
 
 // SettingsPatch changes settings; nil fields stay as they are.
 type SettingsPatch struct {
-	Allow      *[]string            `json:"allow,omitempty"`
-	Block      *[]string            `json:"block,omitempty"`
-	LocalOnly  *[]string            `json:"localOnly,omitempty"`
-	Provider   *string              `json:"provider,omitempty"`
-	Providers  *[]ProviderView      `json:"providers,omitempty"`
-	Style      *string              `json:"style,omitempty"`
-	Codenames  *map[string]string   `json:"codenames,omitempty"`
-	Required   *map[string][]string `json:"required,omitempty"`
-	ReviewDays *int                 `json:"reviewDays,omitempty"`
-	MonthLimit *float64             `json:"monthLimit,omitempty"`
-	Rulebooks  *[]config.Rulebook   `json:"rulebooks,omitempty"`
+	Allow       *[]string            `json:"allow,omitempty"`
+	Block       *[]string            `json:"block,omitempty"`
+	LocalOnly   *[]string            `json:"localOnly,omitempty"`
+	Provider    *string              `json:"provider,omitempty"`
+	Providers   *[]ProviderView      `json:"providers,omitempty"`
+	Style       *string              `json:"style,omitempty"`
+	Codenames   *map[string]string   `json:"codenames,omitempty"`
+	Required    *map[string][]string `json:"required,omitempty"`
+	ReviewDays  *int                 `json:"reviewDays,omitempty"`
+	MonthLimit  *float64             `json:"monthLimit,omitempty"`
+	UpdateCheck *bool                `json:"updateCheck,omitempty"`
+	Rulebooks   *[]config.Rulebook   `json:"rulebooks,omitempty"`
 }
 
 // ProviderCheck is the result of testing a provider.

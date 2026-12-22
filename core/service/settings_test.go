@@ -11,17 +11,18 @@ import (
 // fullPatch sets every setting a front end can change to a value that is not the default.
 func fullPatch() SettingsPatch {
 	return SettingsPatch{
-		Allow:      ptr([]string{"IT", "Projekte"}),
-		Block:      ptr([]string{"Archiv", "Tagebuch"}),
-		LocalOnly:  ptr([]string{"Projekte"}),
-		Provider:   ptr("zweiter"),
-		Providers:  ptr([]ProviderView{{Name: "zweiter", Kind: "openai", Model: "m", BaseURL: "http://localhost:1/v1", Fallback: "f", Local: true, PriceIn: 1, PriceOut: 2, Currency: "EUR"}}),
-		Style:      ptr("kante"),
-		Codenames:  ptr(map[string]string{"ALT": "Neu"}),
-		Required:   ptr(map[string][]string{"IT": {"Gerät"}}),
-		ReviewDays: ptr(42),
-		MonthLimit: ptr(12.5),
-		Rulebooks:  ptr([]config.Rulebook{{Folder: "IT", Files: []string{"IT/Design.md"}}}),
+		Allow:       ptr([]string{"IT", "Projekte"}),
+		Block:       ptr([]string{"Archiv", "Tagebuch"}),
+		LocalOnly:   ptr([]string{"Projekte"}),
+		Provider:    ptr("zweiter"),
+		Providers:   ptr([]ProviderView{{Name: "zweiter", Kind: "openai", Model: "m", BaseURL: "http://localhost:1/v1", Fallback: "f", Local: true, PriceIn: 1, PriceOut: 2, Currency: "EUR"}}),
+		Style:       ptr("kante"),
+		Codenames:   ptr(map[string]string{"ALT": "Neu"}),
+		Required:    ptr(map[string][]string{"IT": {"Gerät"}}),
+		ReviewDays:  ptr(42),
+		MonthLimit:  ptr(12.5),
+		UpdateCheck: ptr(false),
+		Rulebooks:   ptr([]config.Rulebook{{Folder: "IT", Files: []string{"IT/Design.md"}}}),
 	}
 }
 

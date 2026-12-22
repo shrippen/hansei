@@ -97,4 +97,11 @@ The demo (internal, for screenshots, never shipped) uses the Studio Weber IT doc
 demo world: `demo/start.sh [de|en] [app|tui]`. It exists only with `go build -tags demo` and
 `-DHANSEI_DEMO=ON`; `demo/shots.json` drives `shrippen.github.io/demo/tools/screenshots.py`.
 
+## Update check
+
+Hansei reads `https://shrippen.github.io/versions.json` at most once a day, without parameters or
+cookies, and points at a newer release on the start page. It never downloads or installs one.
+Turn it off in the settings (`no_update_check: true`) or with `HANSEI_UPDATE_CHECK=0`. The demo and
+unnumbered builds never ask. A build that a store updates leaves the check out: `go build -tags noupdate`.
+
 Working rules: [agent.md](agent.md). Plan: [ROADMAP.md](ROADMAP.md).

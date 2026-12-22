@@ -107,6 +107,8 @@ Kirigami.ScrollablePage {
         anchors.horizontalCenter: parent.horizontalCenter
         spacing: Kirigami.Units.gridUnit
 
+        UpdateHint { store: page.store }
+
         GridLayout {
             columns: page.tileColumns
             columnSpacing: Kirigami.Units.largeSpacing

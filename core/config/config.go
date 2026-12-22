@@ -114,6 +114,8 @@ type Config struct {
 	ImportQueue   string     `yaml:"import_queue,omitempty" json:"importQueue,omitempty"`
 	Andon         Andon      `yaml:"andon,omitempty" json:"andon"`
 
+	NoUpdateCheck bool `yaml:"no_update_check,omitempty" json:"noUpdateCheck,omitempty"` // true: never ask for a newer release
+
 	path string
 }
 

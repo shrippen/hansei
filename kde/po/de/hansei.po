@@ -1611,3 +1611,23 @@ msgstr "Auftrag gestartet"
 #: krunner/hanseirunner.cpp
 msgid "The program “hansei” was not found."
 msgstr "Das Programm „hansei“ wurde nicht gefunden."
+
+#: qml/components/UpdateHint.qml:12
+msgid "Hansei %1 is out"
+msgstr "Hansei %1 ist da"
+
+#: qml/components/UpdateHint.qml:13
+msgid "You use version %1."
+msgstr "Du nutzt Version %1."
+
+#: qml/components/UpdateHint.qml:20
+msgid "Open release page"
+msgstr "Release-Seite öffnen"
+
+#: qml/components/UpdateSwitch.qml:19
+msgid "Look for a new version once a day"
+msgstr "Einmal am Tag nach einer neuen Version sehen"
+
+#: qml/components/UpdateSwitch.qml:25
+msgid "Reads one public file from shrippen.github.io. Nothing is sent along and nothing is installed."
+msgstr "Liest eine öffentliche Datei von shrippen.github.io. Mitgeschickt und installiert wird nichts."

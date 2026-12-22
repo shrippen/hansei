@@ -10,7 +10,7 @@ kde/qml/ReviewPage.qml	-	lines=912
 kde/qml/components/RenderedView.qml	parse	ccn=19
 tui/review.go	onReviewKey	ccn=37 length=93
 tui/reviewview.go	viewThread	ccn=21
-tui/settings.go	onSettingsKey	ccn=25
+tui/settings.go	onSettingsKey	ccn=23
 tui/settings.go	viewSettings	ccn=20 length=83
 tui/task.go	onTaskKey	ccn=19 nesting=6
 tui/update.go	Update	ccn=27 length=82

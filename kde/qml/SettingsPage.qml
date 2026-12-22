@@ -678,6 +678,8 @@ Kirigami.ScrollablePage {
                 }
             }
 
+            UpdateSwitch { settings: page.settings; onChanged: on => page.patch({ updateCheck: on }) }
+
             // Where the settings live: small, with a way to edit the file directly.
             RowLayout {
                 Layout.topMargin: Kirigami.Units.gridUnit

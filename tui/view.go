@@ -130,6 +130,8 @@ func (m *Model) viewFooter() string {
 		top = m.st.chipOK.Render("✓ " + m.toast)
 	case m.reveal:
 		top = m.st.chipWarn.Render("⚠ " + m.t("revealOn"))
+	case m.screen == scrStart && m.home.Update != nil:
+		top = m.st.key.Render(m.t("updateHint", m.home.Update.Version, m.home.Update.URL))
 	}
 	keys := ""
 	switch {

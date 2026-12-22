@@ -31,6 +31,10 @@ func (m *Model) onStartKey(key string) tea.Cmd {
 		m.row = clamp(m.row+1, 0, len(m.home.Findings)-1)
 	case "k", "up":
 		m.row = clamp(m.row-1, 0, len(m.home.Findings)-1)
+	case "u":
+		if m.home.Update != nil {
+			return m.dismissUpdate()
+		}
 	case " ", "l", "right":
 		// Show the findings of this check below its row.
 		if m.row < len(m.home.Findings) {
@@ -62,6 +66,15 @@ func (m *Model) fromFinding(rule string) tea.Cmd {
 			return errMsg{err}
 		}
 		return openMsg{id: sum.ID}
+	}
+}
+
+func (m *Model) dismissUpdate() tea.Cmd {
+	return func() tea.Msg {
+		if err := m.api.DismissUpdate(); err != nil {
+			return errMsg{err}
+		}
+		return m.loadHome()()
 	}
 }
 

@@ -14,6 +14,7 @@ func (s *Service) Home() (HomeView, error) {
 	}
 
 	h.Costs, h.MonthLimit = s.monthCosts()
+	h.Update = s.newRelease()
 
 	s.store.Lock()
 	defer s.store.Unlock()

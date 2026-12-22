@@ -28,12 +28,15 @@ import (
 	"git.arianw.de/shrippen/hansei/core/i18n"
 	"git.arianw.de/shrippen/hansei/core/rpc"
 	"git.arianw.de/shrippen/hansei/core/service"
+	"git.arianw.de/shrippen/hansei/core/update"
 	"git.arianw.de/shrippen/hansei/internal/cli"
 	"git.arianw.de/shrippen/hansei/tui"
 )
 
 // version is set at build time (-ldflags "-X main.version=1.0.0").
 var version = "dev"
+
+const updateEnv = "HANSEI_UPDATE_CHECK"
 
 const (
 	idleCheck   = 30 * time.Second
@@ -106,6 +109,15 @@ func usage() {
 	}
 }
 
+// options are those of a normal run; HANSEI_UPDATE_CHECK=0 keeps Hansei from asking for releases.
+func options() service.Options {
+	opts := service.Options{Version: version, UpdateURL: update.URL}
+	if os.Getenv(updateEnv) == "0" {
+		opts.UpdateURL = ""
+	}
+	return opts
+}
+
 // setupHint adds the first step to the error of a missing config.
 func setupHint(err error) error {
 	if errors.Is(err, config.ErrNoConfig) {
@@ -123,7 +135,7 @@ func connect() (service.API, func(), error) {
 	if err != nil {
 		return nil, nil, setupHint(err)
 	}
-	svc, err := service.Open(cfg, service.Options{Version: version})
+	svc, err := service.Open(cfg, options())
 	if errors.Is(err, service.ErrBusy) {
 		return nil, nil, errors.New("another Hansei process holds the data folder, but its socket does not answer")
 	}
@@ -164,7 +176,7 @@ func cmdDaemon(args []string) error {
 	if err != nil {
 		return err
 	}
-	svc, err := service.Open(cfg, service.Options{Version: version})
+	svc, err := service.Open(cfg, options())
 	if err != nil {
 		return err
 	}

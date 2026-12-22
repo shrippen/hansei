@@ -18,7 +18,7 @@ const reviewStep = 30 // days per +/- on the review date check
 
 // settingsRow is one selectable line of the settings screen.
 type settingsRow struct {
-	kind string // folder, codename, required, days, provider, limit
+	kind string // folder, codename, required, days, provider, limit, update
 	key  string // folder path, code name, provider name
 	idx  int
 }
@@ -40,6 +40,9 @@ func (m *Model) settingsRows() []settingsRow {
 		rows = append(rows, settingsRow{kind: "provider", key: p.Name, idx: i})
 	}
 	rows = append(rows, settingsRow{kind: "limit"})
+	if s.UpdateOffered {
+		rows = append(rows, settingsRow{kind: "update"})
+	}
 	return rows
 }
 
@@ -129,7 +132,7 @@ func (m *Model) viewSettings() string {
 		}
 		i++
 	}
-	lines = append(lines, sel(i, m.limitText()))
+	lines = append(lines, m.valueLines(i)...)
 
 	lines = append(lines, "", m.st.label.Render(strings.ToUpper(m.t("style")))+"  "+m.styleChoice(s.Style), m.st.dim.Render(m.t("styleNote")))
 	lines = append(lines, "", m.st.dim.Render(trunc(s.Path, m.w-2)))
@@ -148,6 +151,22 @@ func (m *Model) limitText() string {
 		return m.t("noMonthLimit")
 	}
 	return m.t("monthLimit", m.settings.MonthLimit)
+}
+
+// valueLines are the rows below the providers; the first has index i.
+func (m *Model) valueLines(i int) []string {
+	lines := []string{m.selRow(i == m.si, m.limitText())}
+	if m.settings.UpdateOffered {
+		lines = append(lines, "", m.selRow(i+1 == m.si, m.updateText()))
+	}
+	return lines
+}
+
+func (m *Model) updateText() string {
+	if m.settings.UpdateCheck {
+		return m.t("updateOn")
+	}
+	return m.t("updateOff")
 }
 
 func (m *Model) selRow(selected bool, row string) string {
@@ -231,12 +250,8 @@ func (m *Model) onSettingsKey(key string) tea.Cmd {
 			delete(c, r.key)
 			return m.patch(service.SettingsPatch{Required: &c})
 		}
-	case "days":
-		return m.onDaysKey(key)
-	case "limit":
-		if key == "enter" {
-			m.edit("limit", strconv.FormatFloat(s.MonthLimit, 'f', -1, 64))
-		}
+	case "days", "limit", "update":
+		return m.onValueKey(r.kind, key)
 	case "provider":
 		p := s.Providers[r.idx]
 		switch key {
@@ -254,6 +269,19 @@ func (m *Model) onSettingsKey(key string) tea.Cmd {
 			m.setToast(m.t("testing"))
 			return m.checkProvider(p.Name)
 		}
+	}
+	return nil
+}
+
+// onValueKey handles the rows that hold a single value.
+func (m *Model) onValueKey(kind, key string) tea.Cmd {
+	switch {
+	case kind == "days":
+		return m.onDaysKey(key)
+	case kind == "limit" && key == "enter":
+		m.edit("limit", strconv.FormatFloat(m.settings.MonthLimit, 'f', -1, 64))
+	case kind == "update" && (key == "enter" || key == " "):
+		return m.patch(service.SettingsPatch{UpdateCheck: ptr(!m.settings.UpdateCheck)})
 	}
 	return nil
 }

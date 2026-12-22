@@ -51,6 +51,7 @@ type Options struct {
 	Lang      string
 	Version   string
 	Demo      bool
+	UpdateURL string // list of releases; empty: never ask (tests, demo)
 	Now       func() time.Time
 	Providers ProviderFactory
 }
@@ -85,6 +86,7 @@ type Service struct {
 
 	docs   andonDocs
 	sender stateSender
+	update updateCheck
 	ctx    context.Context // ends with Close
 	stop   context.CancelFunc
 }
