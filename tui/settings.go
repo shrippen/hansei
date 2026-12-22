@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-
 	"sort"
 	"strconv"
 	"strings"
@@ -139,6 +138,26 @@ func (m *Model) viewSettings() string {
 	return strings.Join(lines, "\n")
 }
 
+func (m *Model) selRow(selected bool, row string) string {
+	if selected {
+		return m.st.key.Render("▌ ") + row
+	}
+	return "  " + row
+}
+
+func (m *Model) styleChoice(current string) string {
+	var parts []string
+	for _, s := range []string{styleSystem, styleKanteLight, styleKante} {
+		label := m.t("style." + s)
+		if s == current {
+			parts = append(parts, m.st.bar.Render(" "+label+" "))
+			continue
+		}
+		parts = append(parts, m.st.dim.Render(" "+label+" "))
+	}
+	return strings.Join(parts, "")
+}
+
 func unique(list []string) []string {
 	seen := map[string]bool{}
 	var out []string
@@ -230,6 +249,39 @@ func (m *Model) onSettingsKey(key string) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+func (m *Model) patch(p service.SettingsPatch) tea.Cmd {
+	return func() tea.Msg {
+		s, err := m.api.SetSettings(p)
+		if err != nil {
+			return errMsg{err}
+		}
+		return settingsMsg(s)
+	}
+}
+
+func toggle(list []string, item string, on bool) []string {
+	var out []string
+	for _, x := range list {
+		if x != item {
+			out = append(out, x)
+		}
+	}
+	if on {
+		out = append(out, item)
+	}
+	return out
+}
+
+func (m *Model) checkProvider(name string) tea.Cmd {
+	return func() tea.Msg {
+		r := m.api.CheckProvider(name)
+		if !r.OK {
+			return errMsg{fmt.Errorf("%s: %s", name, r.Message)}
+		}
+		return toastMsg(m.t("providerOK", name, len(r.Models)))
+	}
 }
 
 func copyMap[V any](mp map[string]V) map[string]V {

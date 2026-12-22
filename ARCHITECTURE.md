@@ -84,7 +84,7 @@ a terminal interface and scripts are its front ends.
 | A new tool the AI may use | `core/agent/tools.go`; it reads through `core/vault` |
 | A new setting | `core/config/`, `core/service/settings.go` and `views.go`, the settings page in `kde/qml/` and `tui/settings.go` |
 | A text | In the KDE app with `i18n`, then `kde/po/`; in the terminal interface `tui/text.go`; a text the core produces in `core/i18n/` |
-| A new screen | A page in `kde/qml/` and a file in `tui/` |
+| A new screen | A page in `kde/qml/` and a file in `tui/` with its keys and its view |
 | A new command for scripts | `cmd/hansei/` |
 | A design element that is missing | Kante, then `scripts/sync-kante.sh`; never the copies here |
 
@@ -92,7 +92,3 @@ a terminal interface and scripts are its front ends.
 
 - `hansei import` takes a text from `core/i18n` itself instead of from the service
   (not in `AUDIT.md`).
-- `tui/update.go` holds the keys of all screens, `tui/parity.go` parts of five
-  screens (`AUDIT.md`, finding 7).
-- `core/service/tasks.go` holds AI runs and, beside them, findings, start page and
-  import (`AUDIT.md`, finding 8).
