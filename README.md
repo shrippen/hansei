@@ -63,8 +63,9 @@ andon:
   template: IT/Vorlagen/Dienst.md    # optional: the pattern for new service notes
 ```
 
-`hansei key set andon` stores a read token of andon in the keyring. Hansei asks at most every ten minutes, or when
-you press *Check again*; notes in blocked folders stay out even if andon names them.
+`hansei key set andon` stores a read token of andon in the keyring. The pages ask at most
+every ten minutes; *Check again*, making a batch and `hansei befunde` ask at once. Notes in blocked folders stay out
+even if andon names them.
 
 For a service without a note, the batch proposes a new one: filled in from the compose file, after the template or,
 without one, after an existing service note. What the compose file does not say (pitfalls, backup, restore) comes as a

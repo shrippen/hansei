@@ -153,7 +153,12 @@ func TestAndonFindings(t *testing.T) {
 		t.Errorf("summary %+v", last)
 	}
 
-	// The next page view does not ask again.
+	// The next page view does not ask again. The first one may still be asking.
+	for busy := true; busy; time.Sleep(time.Millisecond) {
+		s.docs.mu.Lock()
+		busy = s.docs.fetching
+		s.docs.mu.Unlock()
+	}
 	f.mu.Lock()
 	calls := f.calls
 	f.mu.Unlock()

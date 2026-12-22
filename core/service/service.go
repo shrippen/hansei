@@ -117,7 +117,8 @@ func Open(cfg *config.Config, opts Options) (*Service, error) {
 		lock.Close()
 		return nil, err
 	}
-	s.wg.Add(1)
+	s.sender.ctx, s.sender.stop = context.WithCancel(context.Background())
+	s.sender.done = make(chan struct{})
 	go s.sendStates()
 	s.wakeAndon()
 	return s, nil
@@ -188,6 +189,8 @@ func (s *Service) Close() {
 	}
 	s.runMu.Unlock()
 	s.wg.Wait()
+	s.sender.stop()
+	<-s.sender.done
 	s.subMu.Lock()
 	for id, ch := range s.subs {
 		close(ch)

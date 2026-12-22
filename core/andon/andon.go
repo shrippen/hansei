@@ -131,6 +131,9 @@ type State struct {
 	Claimed    []string `json:"claimed"`    // IDs of the findings open batches work on
 }
 
+// poster follows no redirect: the POST would become a GET, and a login page count as success.
+var poster = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
 // Send posts the state to the webhook of Andon's Hansei connection. The address carries its
 // own signature: it is a secret and stands in no error.
 func Send(ctx context.Context, hook string, state State) error {
@@ -146,7 +149,7 @@ func Send(ctx context.Context, hook string, state State) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	res, err := http.DefaultClient.Do(req)
+	res, err := poster.Do(req)
 	if err != nil {
 		return fmt.Errorf("andon: %w", bare(err))
 	}

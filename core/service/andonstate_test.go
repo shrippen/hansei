@@ -1,19 +1,26 @@
 package service
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io/fs"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/zalando/go-keyring"
+
 	"git.arianw.de/shrippen/hansei/core/andon"
 	"git.arianw.de/shrippen/hansei/core/config"
+	"git.arianw.de/shrippen/hansei/core/llm"
 )
 
 const (
 	hookPath = "/hooks/7/geheime-signatur"
+	hookEnv  = "HANSEI_KEY_ANDON_WEBHOOK"
 	patience = 5 * time.Second
 )
 
@@ -22,7 +29,7 @@ func init() { sendDelay = 20 * time.Millisecond }
 // openHook opens a service that sends its state to the fake Andon.
 func openHook(t *testing.T, docs andon.Docs) (*Service, *fakeAndon) {
 	t.Helper()
-	s, f, _ := openAndon(t, docs, func(c *config.Config) { t.Setenv("HANSEI_KEY_ANDON_WEBHOOK", c.Andon.URL+hookPath) })
+	s, f, _ := openAndon(t, docs, func(c *config.Config) { t.Setenv(hookEnv, c.Andon.URL+hookPath) })
 	return s, f
 }
 
@@ -167,4 +174,71 @@ func files(t *testing.T, root string) string {
 		t.Fatal(err)
 	}
 	return strings.Join(out, "\n")
+}
+
+// Without a webhook there is nothing to report, also where no keyring runs (a server).
+func TestNoHookNoError(t *testing.T) {
+	s, _, _ := openAndon(t, andon.Docs{Complete: true}, func(*config.Config) {
+		keyring.MockInitWithError(errors.New("no dbus"))
+	})
+	s.sendState(context.Background())
+	if fv, _ := s.Findings(true); fv.Andon.Error != "" {
+		t.Errorf("error %q", fv.Andon.Error)
+	}
+}
+
+// After a refusal the state goes out again, even if it is the one sent before.
+func TestStateAfterRefusal(t *testing.T) {
+	s, f := openHook(t, andon.Docs{Complete: true})
+	f.until(t, "review:0")
+	f.mu.Lock()
+	f.noHook = true
+	f.mu.Unlock()
+	sum, err := s.FromFinding("codename", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	untilError(t, s, "hansei key set andon-webhook")
+	if _, err := s.FromFinding(andon.Missing, ""); err == nil || !strings.Contains(err.Error(), "no findings") {
+		t.Errorf("a sending error as reason: %v", err)
+	}
+
+	f.mu.Lock()
+	f.noHook = false
+	f.mu.Unlock()
+	if err := s.Discard(sum.ID); err != nil {
+		t.Fatal(err)
+	}
+	untilError(t, s, "")
+}
+
+// Another address knows nothing yet and gets the state, though it did not change.
+func TestNewHookGetsState(t *testing.T) {
+	s, f := openHook(t, andon.Docs{Complete: true})
+	f.until(t, "review:0")
+	other := &fakeAndon{}
+	srv := httptest.NewServer(other)
+	defer srv.Close()
+	t.Setenv(hookEnv, srv.URL+hookPath)
+	if err := s.SetKey(config.AndonHookKey, srv.URL+hookPath); err != nil {
+		t.Fatal(err)
+	}
+	other.until(t, "review:0")
+}
+
+// Closing breaks off a run; Andon learns that nobody works on its finding any more.
+func TestCloseDuringRun(t *testing.T) {
+	s, f := openHook(t, andon.Docs{Complete: true, Findings: []andon.Finding{missing("kometa")}})
+	s.opts.Providers = func(p config.Provider) (llm.Provider, error) {
+		return cloud{llm.NewScript(p.Name, func(ctx context.Context, _ llm.Request, _ llm.CallFunc) (string, error) {
+			<-ctx.Done()
+			return "", ctx.Err()
+		})}, nil
+	}
+	if _, err := s.FromFinding(andon.Missing, ""); err != nil {
+		t.Fatal(err)
+	}
+	f.until(t, "claimed:[docs.missing:regis/kometa]")
+	s.Close()
+	f.until(t, "claimed:[] ")
 }
