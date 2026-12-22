@@ -94,7 +94,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// onError shows an error; the text of a refused task waits for the next try.
+// onError shows an error; the text of a refused task or feedback waits for the next task.
 func (m *Model) onError(err error) {
 	var refused refusedTask
 	if errors.As(err, &refused) {

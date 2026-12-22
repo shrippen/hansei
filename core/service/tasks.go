@@ -262,7 +262,7 @@ func (s *Service) addProposals(b *batch.Batch, props []agent.Proposal, author ba
 	}
 }
 
-// addSources keeps which notes the AI got text of. A new slice: a running round holds a copy.
+// addSources keeps whose text the batch holds or the AI got. A new slice: a running round holds a copy.
 // Unknown sources stay unknown.
 func addSources(b *batch.Batch, paths []string) {
 	if b.Sources == nil {
@@ -558,15 +558,17 @@ func (s *Service) RuleBatch(fromBatch, text string) (BatchSummary, error) {
 		batch.Batch{Source: batch.SourceRule, Title: i18n.T(s.lang, "ruleTitle"), Topic: "Regeln", Sources: sources})
 }
 
-// drawn is what a rule from this batch may quote: all it read and its own notes. Unknown stays
-// unknown.
+// drawn is what a rule from this batch may quote: all it read and the notes it wrote. Unknown
+// stays unknown.
 func drawn(b *batch.Batch) []string {
 	if b.Sources == nil {
 		return nil
 	}
 	out := append([]string{}, b.Sources...)
 	for _, f := range b.Files {
-		out = append(out, f.Path)
+		if f.Journal != "" {
+			out = append(out, f.Path)
+		}
 	}
 	return out
 }

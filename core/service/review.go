@@ -406,6 +406,9 @@ func (s *Service) apply(b *batch.Batch, f *batch.File) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	if exists {
+		addSources(b, []string{f.Path})
+	}
 	var out string
 	if exists == f.Exists && vault.Hash(current) == f.BaseHash {
 		out = res.Apply(accepted)
@@ -544,6 +547,9 @@ func (s *Service) Reopen(id, path string) (FileSummary, error) {
 	current, exists, err := s.vault.Read(f.Path)
 	if err != nil {
 		return FileSummary{}, err
+	}
+	if exists {
+		addSources(b, []string{f.Path})
 	}
 	f.Base, f.BaseHash, f.Exists, f.Status = current, vault.Hash(current), exists, batch.FileOpen
 	f.Decisions = map[string]batch.Decision{}

@@ -61,3 +61,16 @@ func TestRefusedTaskKeepsText(t *testing.T) {
 		t.Errorf("text %q", got)
 	}
 }
+
+// Refused feedback waits there, too: a batch that may not go out any more asks for a new task.
+func TestRefusedFeedbackKeepsText(t *testing.T) {
+	m := openReview(t)
+	m.openInput(inputFeedback)
+	m.input.SetValue("Bitte kürzer")
+	m.batchID = "fehlt" // refused before any run
+	run(m, m.submitInput())
+	run(m, m.openTask())
+	if got := m.task.Value(); got != "Bitte kürzer" {
+		t.Errorf("text %q", got)
+	}
+}

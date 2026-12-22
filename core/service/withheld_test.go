@@ -266,6 +266,58 @@ func proposing(sent *[]string, note, content string) func(config.Provider) (llm.
 	}
 }
 
+// A note you made at the place of a rejected new one: looking at the file again or writing it
+// brings your text into the batch, so your note counts from then on.
+func TestYourNoteCounts(t *testing.T) {
+	const yours = "Nur für mich\n"
+	cases := map[string]func(t *testing.T, s *Service, id string){
+		"looked at again": func(t *testing.T, s *Service, id string) {
+			if _, err := s.DecideFile(id, newNote, "rejected"); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.vault.Write(newNote, yours); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.Reopen(id, newNote); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"written and taken back": func(t *testing.T, s *Service, id string) {
+			if err := s.vault.Write(newNote, yours); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.DecideFile(id, newNote, "accepted"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.UndoFile(id, newNote); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			s, sent, id := openAsking(t, device)
+			change(t, s, id)
+			moveAway(t, s, newNote)
+			refuses(t, s, sent, id)
+		})
+	}
+}
+
+// A rejected new note was never there: a rule from its batch still takes feedback.
+func TestRuleBesideDraft(t *testing.T) {
+	s, sent, id := openAsking(t, device)
+	if _, err := s.DecideFile(id, newNote, "rejected"); err != nil {
+		t.Fatal(err)
+	}
+	rule, err := s.RuleBatch(id, "Hostnamen klein")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(t, s, rule.ID)
+	takes(t, s, sent, rule.ID, "Hostnamen klein")
+}
+
 // Rules without the AI: the notes of the batch still count, the next round sends them.
 func TestCodenameBarred(t *testing.T) {
 	s, sent := openCloud(t)
