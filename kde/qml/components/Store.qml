@@ -16,7 +16,7 @@ QtObject {
     property var progress: ({})   // batch id → last tool step of the AI
     property var aiText: ({})     // batch id → streamed answer text
     property var liveUsage: ({})  // batch id → token use while the AI works
-    property string failure: ""   // last error, shown until it is closed
+    property var failures: []     // errors, shown until they are closed
     property bool typing: false   // a text field has focus: single-letter shortcuts are off
 
     // Review selection survives page switches.
@@ -58,10 +58,16 @@ QtObject {
 
     property var _running: ({})
 
+    function fail(text) {
+        if (failures.indexOf(text) < 0) {
+            failures = failures.concat([text])
+        }
+    }
+
     function call(method, params, cb) {
         Hansei.call(method, params || {}, function (result, error) {
             if (error) {
-                store.failure = error
+                store.fail(error)
             }
             if (cb) {
                 cb(result, error)
@@ -204,7 +210,7 @@ QtObject {
                 }
                 break
             case "error":
-                store.failure = text
+                store.fail(text)
                 break
             case "settings":
                 store.refresh()
