@@ -294,6 +294,7 @@ func (s *Service) Feedback(in FeedbackInput) (batch.Message, error) {
 	if scope == "" {
 		scope = batch.ScopeBatch
 	}
+	before := copyBatch(b)
 	msg := b.AddMessage(batch.Message{Role: batch.AuthorUser, Text: text, Scope: scope, Path: in.Path, Hunk: in.Hunk,
 		Quick: in.Quick, Remember: in.Remember, Created: s.opts.Now()})
 	b.Revising = true
@@ -302,6 +303,7 @@ func (s *Service) Feedback(in FeedbackInput) (batch.Message, error) {
 	}
 	s.suggestFromRepeats(b, msg)
 	if err := s.save(b); err != nil {
+		*b = *before // no run starts, so nothing may wait for one
 		s.store.Unlock()
 		return msg, err
 	}
@@ -446,6 +448,7 @@ func (s *Service) Suggestion(id, sid string, accept bool) (BatchSummary, error) 
 		return BatchSummary{}, err
 	}
 	var text string
+	before := copyBatch(b)
 	for i := range b.Suggestions {
 		if b.Suggestions[i].ID != sid {
 			continue
@@ -460,7 +463,9 @@ func (s *Service) Suggestion(id, sid string, accept bool) (BatchSummary, error) 
 		s.store.Unlock()
 		return BatchSummary{}, errors.New("unknown suggestion")
 	}
-	err = s.save(b)
+	if err = s.save(b); err != nil {
+		*b = *before // still open: it can be tried again
+	}
 	s.store.Unlock()
 	if err != nil {
 		return BatchSummary{}, err
@@ -769,6 +774,7 @@ func copyBatch(b *batch.Batch) *batch.Batch {
 		c.Files[i] = &fc
 	}
 	c.Thread = append([]batch.Message(nil), b.Thread...)
+	c.Suggestions = append([]batch.Suggestion(nil), b.Suggestions...)
 	return &c
 }
 

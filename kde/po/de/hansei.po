@@ -1583,3 +1583,7 @@ msgstr "Verbindung zum Hansei-Dienst verloren."
 #: src/main.cpp:30
 msgid "Review AI edits of your Obsidian notes, batch by batch"
 msgstr "KI-Überarbeitungen deiner Obsidian-Notizen gegenlesen, Batch für Batch"
+
+#: qml/components/FailureMessage.qml:17
+msgid "Close"
+msgstr "Schließen"

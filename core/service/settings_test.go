@@ -113,9 +113,13 @@ func TestSetSettingsRejectsBadValues(t *testing.T) {
 // A settings file that cannot be read is not overwritten with the values in memory.
 func TestSetSettingsKeepsBrokenFile(t *testing.T) {
 	s, c := open(t)
-	writeFile(t, c.Path(), "vault: [kaputt")
+	const broken = "vault: [kaputt"
+	writeFile(t, c.Path(), broken)
 	if _, err := s.SetSettings(SettingsPatch{ReviewDays: ptr(42)}); err == nil {
 		t.Error("no error for a broken settings file")
+	}
+	if raw, _ := os.ReadFile(c.Path()); string(raw) != broken {
+		t.Errorf("file changed: %s", raw)
 	}
 }
 
