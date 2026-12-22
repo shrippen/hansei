@@ -63,9 +63,6 @@ func (s *Service) andonFindings(refresh bool) ([]andon.Finding, *AndonView) {
 		}
 	}
 	view := s.docs.view
-	if view.Error == "" {
-		view.Error = s.docs.sendError
-	}
 	return out, &view
 }
 
@@ -144,6 +141,11 @@ func (s *Service) andonError(err error) string {
 func (s *Service) addAndon(fv *FindingsView, refresh bool) {
 	docs, view := s.andonFindings(refresh)
 	fv.Andon = view
+	if view != nil && view.Error == "" {
+		s.docs.mu.Lock()
+		view.Error = s.docs.sendError
+		s.docs.mu.Unlock()
+	}
 	fv.Findings, fv.Summary = slices.Clip(fv.Findings), slices.Clip(fv.Summary) // the report is shared: append copies
 	sums := map[string]*rules.Summary{}
 	for _, f := range docs {

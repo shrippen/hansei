@@ -54,3 +54,16 @@ func TestFetchErrors(t *testing.T) {
 		}
 	}
 }
+
+// A login page in front of Andon answers with a redirect: the state did not arrive.
+func TestSendRedirect(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/login" {
+			http.Redirect(w, r, "/login", http.StatusFound)
+		}
+	}))
+	defer srv.Close()
+	if err := Send(context.Background(), srv.URL+"/hooks/7/x", State{}); err == nil {
+		t.Error("a redirect counts as sent")
+	}
+}

@@ -29,8 +29,15 @@ const lastSend = 3 * time.Second // how long closing waits for Andon
 // stateSender is the clock and memory of the sending.
 type stateSender struct {
 	wake    chan struct{}
-	changed atomic.Bool  // a batch changed since the last sending; closing may not lose it
-	sent    *andon.State // what Andon has; only the sending goroutine uses it
+	changed atomic.Bool // a batch changed since the last sending; closing may not lose it
+
+	ctx  context.Context // ends after the runs, so their end is sent too
+	stop context.CancelFunc
+	done chan struct{}
+
+	// What Andon has, and where it was sent; only the sending goroutine uses them.
+	sent *andon.State
+	hook string
 }
 
 // wakeAndon asks for a look at the state; it never waits.
@@ -43,21 +50,21 @@ func (s *Service) wakeAndon() {
 
 // sendStates runs until Close.
 func (s *Service) sendStates() {
-	defer s.wg.Done()
+	defer close(s.sender.done)
 	for {
 		select {
-		case <-s.ctx.Done():
+		case <-s.sender.ctx.Done():
 			s.sendLast()
 			return
 		case <-s.sender.wake:
 		}
 		select {
-		case <-s.ctx.Done():
+		case <-s.sender.ctx.Done():
 			s.sendLast()
 			return
 		case <-time.After(sendDelay):
 		}
-		s.sendState(s.ctx)
+		s.sendState(s.sender.ctx)
 	}
 }
 
@@ -76,21 +83,19 @@ func (s *Service) sendState(ctx context.Context) {
 		return
 	}
 	hook, err := secrets.Get(config.AndonHookKey)
-	if errors.Is(err, secrets.ErrNone) {
+	if err != nil { // reading only; no keyring says no more than that
 		s.setSendError("")
-		return // reading only
+		return
 	}
 	s.sender.changed.Store(false) // before the look: a change from here on counts as new
 	state := s.andonState()
-	if err == nil && s.sender.sent != nil && reflect.DeepEqual(*s.sender.sent, state) {
+	if s.sender.sent != nil && s.sender.hook == hook && reflect.DeepEqual(*s.sender.sent, state) {
 		return
 	}
-	if err == nil {
-		err = andon.Send(ctx, hook, state)
-	}
-	if err == nil {
-		s.sender.sent = &state
+	if err = andon.Send(ctx, hook, state); err == nil {
+		s.sender.sent, s.sender.hook = &state, hook
 	} else {
+		s.sender.sent = nil // send again, whatever the state is then
 		s.sender.changed.Store(true)
 	}
 
