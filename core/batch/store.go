@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -79,6 +80,22 @@ func (s *Store) All() []*Batch {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Updated.After(out[j].Updated) })
 	return out
+}
+
+// Claims lists the IDs of outside findings: those open batches work on, and those of
+// finished, failed and discarded ones.
+func (s *Store) Claims() (open, past []string) {
+	open = []string{}
+	for _, b := range s.batches {
+		switch b.Status {
+		case StatusDone, StatusFailed, StatusDiscarded:
+			past = append(past, b.Claims...)
+		default:
+			open = append(open, b.Claims...)
+		}
+	}
+	slices.Sort(open)
+	return open, past
 }
 
 // Put saves a batch and adds it; a batch that cannot be saved is not added.

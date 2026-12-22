@@ -18,16 +18,7 @@ import (
 func (s *Service) Findings(refresh bool) (FindingsView, error) { return s.findings(refresh), nil }
 
 func (s *Service) findings(refresh bool) FindingsView {
-	s.rescan(refresh)
-	s.repMu.Lock()
-	if s.report == nil || refresh || s.opts.Now().Sub(s.report.Checked) > findingsKeep {
-		rep := rules.Check(s.vault, s.cfg, s.opts.Now())
-		s.report = &rep
-		s.reportHistory(s.stats.Conformity(s.opts.Now(), rep.Conformity))
-	}
-	rep := *s.report
-	s.repMu.Unlock()
-
+	rep := s.checkNotes(refresh)
 	fv := FindingsView{Report: rep, Titles: s.ruleTitles(), Open: map[string]string{}}
 	if fv.Findings == nil {
 		fv.Findings = []rules.Finding{}
@@ -46,6 +37,19 @@ func (s *Service) findings(refresh bool) FindingsView {
 	return fv
 }
 
+// checkNotes returns the findings of the own checks; the lists are shared, do not change them.
+func (s *Service) checkNotes(refresh bool) rules.Report {
+	s.rescan(refresh)
+	s.repMu.Lock()
+	defer s.repMu.Unlock()
+	if s.report == nil || refresh || s.opts.Now().Sub(s.report.Checked) > findingsKeep {
+		rep := rules.Check(s.vault, s.cfg, s.opts.Now())
+		s.report = &rep
+		s.reportHistory(s.stats.Conformity(s.opts.Now(), rep.Conformity))
+	}
+	return *s.report
+}
+
 func (s *Service) ruleTitles() map[string]string {
 	out := map[string]string{}
 	for _, id := range rules.Order {
@@ -60,10 +64,10 @@ func (s *Service) ruleTitles() map[string]string {
 // FromFinding builds a batch for all findings of one rule: code names with a known
 // replacement are fixed without AI, everything else goes to the AI.
 func (s *Service) FromFinding(rule string, provider string) (BatchSummary, error) {
-	rep := s.findings(true)
 	if slices.Contains(andon.Rules, rule) {
 		return s.fromAndon(rule, provider)
 	}
+	rep := s.checkNotes(true)
 	var found []rules.Finding
 	for _, f := range rep.Findings {
 		if string(f.Rule) == rule {

@@ -22,7 +22,7 @@ import (
 
 const (
 	andonKeep  = 10 * time.Minute
-	oneLineMax = 300 // characters of a text from Andon in a row or a prompt
+	oneLineMax = 300 // characters of a text from Andon in a row
 )
 
 // andonDocs is what Andon answered last. A failed or incomplete answer keeps the findings
@@ -139,6 +139,7 @@ func (s *Service) andonError(err error) string {
 func (s *Service) addAndon(fv *FindingsView, refresh bool) {
 	docs, view := s.andonFindings(refresh)
 	fv.Andon = view
+	fv.Findings, fv.Summary = slices.Clip(fv.Findings), slices.Clip(fv.Summary) // the report is shared: append copies
 	sums := map[string]*rules.Summary{}
 	for _, f := range docs {
 		row := rules.Finding{Rule: rules.ID(f.Rule), Path: f.Path, Detail: oneLine(andonDetail(f)), Excerpt: oneLine(andonExcerpt(f)), ID: f.ID}
@@ -196,10 +197,12 @@ func nonEmpty(list ...string) []string {
 	return slices.DeleteFunc(list, func(x string) bool { return x == "" })
 }
 
-// oneLine keeps a text from outside on one line and short, without secrets: it goes into
-// rows and prompts.
+// flat keeps a text from outside on one line, without secrets.
+func flat(text string) string { return strings.Join(strings.Fields(redact.Mask(text)), " ") }
+
+// oneLine is flat and short, for a row. A prompt gets the whole text: half a value is wrong.
 func oneLine(text string) string {
-	r := []rune(strings.Join(strings.Fields(redact.Mask(text)), " "))
+	r := []rune(flat(text))
 	if len(r) > oneLineMax {
 		return string(r[:oneLineMax]) + "…"
 	}
@@ -217,7 +220,10 @@ func (s *Service) fromAndon(rule, provider string) (BatchSummary, error) {
 	if err != nil {
 		return BatchSummary{}, err
 	}
-	found := s.unclaimed(rule, prov)
+	found, view := s.unclaimed(rule, prov)
+	if len(found) == 0 && view != nil && view.Error != "" {
+		return BatchSummary{}, errors.New(view.Error)
+	}
 	if len(found) == 0 {
 		return BatchSummary{}, fmt.Errorf("no findings for %s", rule)
 	}
@@ -226,7 +232,7 @@ func (s *Service) fromAndon(rule, provider string) (BatchSummary, error) {
 	var claims, scope []string
 	for _, f := range found {
 		claims = append(claims, f.ID)
-		fmt.Fprintf(&list, "- %s\n", oneLine(strings.Join(nonEmpty(f.Path, andonDetail(f), f.Compose, andonExcerpt(f)), " | ")))
+		fmt.Fprintf(&list, "- %s\n", flat(strings.Join(nonEmpty(f.Path, andonDetail(f), f.Compose, andonExcerpt(f)), " | ")))
 		if dir := path.Dir(f.Path); f.Path != "" && !slices.Contains(scope, dir) {
 			scope = append(scope, dir)
 		}
@@ -238,30 +244,23 @@ func (s *Service) fromAndon(rule, provider string) (BatchSummary, error) {
 
 // unclaimed returns Andon's findings of a rule that no open batch works on. Notes for local
 // models only stay out of a task for another one: the finding quotes their frontmatter.
-func (s *Service) unclaimed(rule string, prov llm.Provider) []andon.Finding {
-	taken := s.claimed()
-	docs, _ := s.andonFindings(false)
-	var out []andon.Finding
+// What an earlier batch had comes last, so each finding gets its turn.
+func (s *Service) unclaimed(rule string, prov llm.Provider) ([]andon.Finding, *AndonView) {
+	s.store.Lock()
+	taken, past := s.store.Claims()
+	s.store.Unlock()
+	docs, view := s.andonFindings(true)
+	var out, again []andon.Finding
 	for _, f := range docs {
 		if f.Rule != rule || slices.Contains(taken, f.ID) || f.Path != "" && s.vault.LocalOnly(f.Path) && !prov.Local() {
 			continue
 		}
-		if out = append(out, f); len(out) == s.cfg.MaxBatchFiles {
-			break
+		if slices.Contains(past, f.ID) {
+			again = append(again, f)
+		} else {
+			out = append(out, f)
 		}
 	}
-	return out
-}
-
-// claimed lists the IDs of Andon's findings open batches work on.
-func (s *Service) claimed() []string {
-	s.store.Lock()
-	defer s.store.Unlock()
-	out := []string{}
-	for _, b := range s.store.All() {
-		if b.Status != batch.StatusDone && b.Status != batch.StatusFailed {
-			out = append(out, b.Claims...)
-		}
-	}
-	return out
+	out = append(out, again...)
+	return out[:min(len(out), s.cfg.MaxBatchFiles)], view
 }

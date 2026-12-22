@@ -128,6 +128,11 @@ func (m *Model) onEvent(e service.Event) tea.Cmd {
 		return nil
 	case service.EventSettings:
 		return tea.Batch(m.loadStatus(), m.loadSettings(), m.loadHome())
+	case service.EventVault:
+		if m.findings != nil {
+			return tea.Batch(m.loadHome(), m.loadFindings())
+		}
+		return m.loadHome()
 	case service.EventBatch:
 		delete(m.progress, e.Batch)
 		delete(m.live, e.Batch)

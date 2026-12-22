@@ -6,13 +6,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/zalando/go-keyring"
 
 	"git.arianw.de/shrippen/hansei/core/andon"
+	"git.arianw.de/shrippen/hansei/core/batch"
 	"git.arianw.de/shrippen/hansei/core/config"
 	"git.arianw.de/shrippen/hansei/core/llm"
 	"git.arianw.de/shrippen/hansei/core/testvault"
@@ -20,6 +23,7 @@ import (
 
 const (
 	andonToken = "lese-token"
+	tokenEnv   = "HANSEI_KEY_ANDON"
 	secretNote = "Tagebuch/2026-09-20.md" // in a blocked folder
 )
 
@@ -64,6 +68,7 @@ func drift(path string) andon.Finding {
 func openAndon(t *testing.T, docs andon.Docs, change func(*config.Config)) (*Service, *fakeAndon, *[]string) {
 	t.Helper()
 	keyring.MockInit()
+	t.Setenv(tokenEnv, andonToken) // not the mock: it takes no reading and writing at once
 	f := &fakeAndon{docs: docs}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
@@ -86,9 +91,6 @@ func openAndon(t *testing.T, docs andon.Docs, change func(*config.Config)) (*Ser
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
-	if err := s.SetKey(config.AndonKey, andonToken); err != nil {
-		t.Fatal(err)
-	}
 	return s, f, prompts
 }
 
@@ -157,9 +159,7 @@ func TestAndonKeepsFindings(t *testing.T) {
 		t.Errorf("complete: %v", ids(fv))
 	}
 
-	if err := s.SetKey(config.AndonKey, ""); err != nil {
-		t.Fatal(err)
-	}
+	t.Setenv(tokenEnv, "")
 	if fv, _ := s.Findings(true); !strings.Contains(fv.Andon.Error, "hansei key set andon") {
 		t.Errorf("no key: %q", fv.Andon.Error)
 	}
@@ -179,7 +179,7 @@ func TestAndonBatchClaims(t *testing.T) {
 			t.Errorf("prompt %d: %s", i, (*prompts)[i])
 		}
 	}
-	if got := s.claimed(); len(got) != 3 {
+	if got, _ := s.store.Claims(); len(got) != 3 {
 		t.Errorf("claimed %v", got)
 	}
 	if _, err := s.FromFinding(andon.Missing, ""); err == nil {
@@ -196,5 +196,90 @@ func TestAndonLocalOnly(t *testing.T) {
 		func(c *config.Config) { c.LocalOnly = []string{"IT/Dienste"} })
 	if _, err := s.FromFinding(andon.Drift, ""); err == nil || len(*prompts) != 0 {
 		t.Errorf("sent: %v %v", err, *prompts)
+	}
+}
+
+// Two pages load at once; neither may write into the other's list.
+func TestAndonParallel(t *testing.T) {
+	s, _, _ := openAndon(t, andon.Docs{Complete: true, Findings: []andon.Finding{missing("kometa")}}, nil)
+	_, _ = s.Findings(true)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			fv, _ := s.Findings(false)
+			_, _ = json.Marshal(fv)
+		})
+	}
+	wg.Wait()
+}
+
+// The AI gets every difference in full, also when the row on the page is cut.
+func TestAndonPromptIsWhole(t *testing.T) {
+	d := drift(nextcloud)
+	for i := range 4 {
+		d.Changes = append(d.Changes, andon.Change{Field: "Image", Old: "alt", New: strings.Repeat("x", 90) + ":" + strconv.Itoa(i), From: "compose"})
+	}
+	s, _, prompts := openAndon(t, andon.Docs{Complete: true, Findings: []andon.Finding{d}}, nil)
+	sum, err := s.FromFinding(andon.Drift, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(t, s, sum.ID)
+	if !strings.Contains((*prompts)[0], "x:3 (compose)") {
+		t.Errorf("prompt is cut: %s", (*prompts)[0])
+	}
+}
+
+// Without an answer there is a reason, not "nothing to do"; own rules do not ask Andon.
+func TestAndonDownForBatch(t *testing.T) {
+	s, f, _ := openAndon(t, andon.Docs{}, nil)
+	f.set(true, andon.Docs{})
+	if _, err := s.FromFinding(andon.Drift, ""); err == nil || !strings.Contains(err.Error(), "502") {
+		t.Errorf("down: %v", err)
+	}
+	f.mu.Lock()
+	calls := f.calls
+	f.mu.Unlock()
+	if _, err := s.FromFinding("codename", ""); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.calls != calls {
+		t.Error("asked Andon for an own rule")
+	}
+}
+
+// A new key counts at once, not after ten minutes.
+func TestAndonNewKeyAsksAgain(t *testing.T) {
+	s, _, _ := openAndon(t, andon.Docs{Complete: true, Findings: []andon.Finding{missing("kometa")}}, nil)
+	t.Setenv(tokenEnv, "")
+	_, _ = s.Findings(true)
+	if err := s.SetKey(config.AndonKey, andonToken); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		if fv, _ := s.Findings(false); len(ids(fv)) == 1 {
+			return
+		}
+	}
+	t.Error("still without findings")
+}
+
+// What an earlier batch had goes to the end, so the rest gets its turn.
+func TestAndonTakesTurns(t *testing.T) {
+	s, _, prompts := openAndon(t, andon.Docs{Complete: true, Findings: []andon.Finding{missing("a"), missing("b"), missing("c")}},
+		func(c *config.Config) { c.MaxBatchFiles = 2 })
+	for range 2 {
+		sum, err := s.FromFinding(andon.Missing, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		wait(t, s, sum.ID)
+		b, _ := s.store.Get(sum.ID)
+		b.Status = batch.StatusDone
+	}
+	if !strings.Contains((*prompts)[1], "- regis/c") {
+		t.Errorf("second prompt: %s", (*prompts)[1])
 	}
 }

@@ -66,7 +66,7 @@ Schnittstelle (Einzelheiten in `andon/ROADMAP.md`, Phase 15):
   `digikam_db`, `postgres_davinci`) im Diff prüfen
 - [ ] **Config:** `Compose` als Pflichtfeld für `IT/Dienste/{Regis,Eredin,Plötze}` (Triss, Emhyr, Extern haben
   kein Compose-Repo); prüfen, ob die Pflichtfeld-Regel deprecated-Notizen ausnimmt, sonst ergänzen
-- [x] **Befund-Quelle `andon`** (Abnahme am echten andon offen)**:** Config `andon: {url}`, Lese-Token und Webhook-Adresse in KWallet
+- [x] **Befund-Quelle `andon`** (Abnahme am echten andon offen)**:** Config `andon: {url}`, Lese-Token im Schlüsselbund
   (`hansei key set andon`); holt die `docs.*`-Befunde über `/api/docs` (fehlende Notiz, verwaiste Notiz,
   deprecated aber im Repo, später Abweichungen) und macht daraus Batches, mit dem Compose-Auszug von andon als
   Kontext. Hansei braucht keinen eigenen Gitea-Zugang. `hansei befunde` und der Timer in `contrib/` beziehen

@@ -88,3 +88,14 @@ func TestLongErrorFitsSmallWindow(t *testing.T) {
 		m.View()
 	}
 }
+
+// Andon's findings arrive after the first page; the vault event brings them in.
+func TestVaultEventReloads(t *testing.T) {
+	m := openReview(t)
+	run(m, tea.Batch(m.loadHome(), m.loadFindings()))
+	m.home, m.findings = service.HomeView{}, &service.FindingsView{}
+	run(m, m.onEvent(service.Event{Kind: service.EventVault}))
+	if len(m.home.Findings) == 0 || len(m.findings.Findings) == 0 {
+		t.Errorf("home %d, findings %d", len(m.home.Findings), len(m.findings.Findings))
+	}
+}

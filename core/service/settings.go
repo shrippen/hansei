@@ -223,6 +223,11 @@ func (s *Service) SetKey(provider, key string) error {
 	s.provMu.Lock()
 	delete(s.providers, provider)
 	s.provMu.Unlock()
+	if provider == config.AndonKey {
+		s.docs.mu.Lock()
+		s.docs.view.Checked = time.Time{} // ask again at once
+		s.docs.mu.Unlock()
+	}
 	s.publish(Event{Kind: EventSettings})
 	return nil
 }
