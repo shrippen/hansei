@@ -61,7 +61,7 @@ compose files (service without a note, dead compose link, …) and turns it into
 
 ```yaml
 andon:
-  url: https://andon.example         # ~/.config/hansei/config.yaml, then restart the daemon
+  url: https://andon.example         # final address, redirects are not followed; ~/.config/hansei/config.yaml, then restart the daemon
   template: IT/Vorlagen/Dienst.md    # optional: the pattern for new service notes
 ```
 
