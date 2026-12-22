@@ -53,6 +53,10 @@ Keys in the review line: `A` accept · `R` reject (with reason) · `E` edit · `
 `J/K` next/previous change · `Shift+J/K` file · `Shift+A/X` whole file · `V` version ·
 `Shift+V` history · `M` layout · `U` undo · `Shift+R` propose again · `N` new task · `W` workbench.
 
+AI costs: with a price per provider in the settings, the start page shows the sum of the month. `month_limit`
+(settings, *AI providers*) caps it: from there on Hansei refuses paid runs and stops a running one. Without a
+price nothing is counted; currencies are not converted, the limit holds for each.
+
 Config: `~/.config/hansei/config.yaml` (`HANSEI_CONFIG`), data: `~/.local/share/hansei` (`HANSEI_DATA`),
 socket: `$XDG_RUNTIME_DIR/hansei.sock` (`HANSEI_SOCKET`).
 

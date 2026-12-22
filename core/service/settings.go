@@ -25,7 +25,7 @@ const (
 func (s *Service) Settings() (SettingsView, error) {
 	sv := SettingsView{Vault: s.cfg.Vault, Allow: s.cfg.Allow, Block: s.cfg.Block, LocalOnly: s.cfg.LocalOnly,
 		Provider: s.cfg.Provider, Providers: s.providerViews(), Style: string(s.cfg.Style),
-		MaxBatchFiles: s.cfg.MaxBatchFiles, ReviewDays: s.cfg.Checks.ReviewDays, ReviewField: s.cfg.Checks.ReviewField,
+		MaxBatchFiles: s.cfg.MaxBatchFiles, ReviewDays: s.cfg.Checks.ReviewDays, ReviewField: s.cfg.Checks.ReviewField, MonthLimit: s.cfg.MonthLimit,
 		Codenames: s.cfg.Checks.Codenames, Required: s.cfg.Checks.Required, Rulebooks: s.cfg.Rulebooks,
 		DefaultRules: s.cfg.DefaultRules, Path: s.cfg.Path()}
 	if sv.Codenames == nil {
@@ -64,6 +64,7 @@ func (p SettingsPatch) apply(c *config.Config) {
 	set(&c.Checks.Codenames, p.Codenames)
 	set(&c.Checks.Required, p.Required)
 	set(&c.Checks.ReviewDays, p.ReviewDays)
+	set(&c.MonthLimit, p.MonthLimit)
 	set(&c.Rulebooks, p.Rulebooks)
 
 	if p.Style != nil {

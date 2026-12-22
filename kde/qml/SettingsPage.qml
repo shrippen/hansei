@@ -601,6 +601,8 @@ Kirigami.ScrollablePage {
                 }
             }
 
+            MonthLimit { store: page.store; settings: page.settings; onChanged: v => page.patch({ monthLimit: v }) }
+
             // New provider.
             QQC2.Control {
                 Layout.fillWidth: true

@@ -76,7 +76,8 @@ type Service struct {
 	missed []Event // errors nobody listened to yet, e.g. while starting
 
 	runMu   sync.Mutex
-	running map[string]context.CancelFunc
+	running map[string]context.CancelCauseFunc
+	live    map[string]liveCost // what running AI tasks cost so far, by batch
 	wg      sync.WaitGroup
 
 	repMu  sync.Mutex
@@ -103,7 +104,8 @@ func Open(cfg *config.Config, opts Options) (*Service, error) {
 	}
 
 	s := &Service{cfg: cfg, opts: opts, lang: i18n.Lang(firstNonEmpty(opts.Lang, cfg.Language)), lock: lock,
-		providers: map[string]llm.Provider{}, subs: map[int]chan Event{}, running: map[string]context.CancelFunc{}}
+		providers: map[string]llm.Provider{}, subs: map[int]chan Event{}, running: map[string]context.CancelCauseFunc{},
+		live: map[string]liveCost{}}
 	if err := s.load(); err != nil {
 		lock.Close()
 		return nil, err
@@ -171,7 +173,7 @@ func takeLock(dir string) (*os.File, error) {
 func (s *Service) Close() {
 	s.runMu.Lock()
 	for _, cancel := range s.running {
-		cancel()
+		cancel(nil)
 	}
 	s.runMu.Unlock()
 	s.wg.Wait()

@@ -18,7 +18,7 @@ const reviewStep = 30 // days per +/- on the review date check
 
 // settingsRow is one selectable line of the settings screen.
 type settingsRow struct {
-	kind string // folder, codename, required, days, provider
+	kind string // folder, codename, required, days, provider, limit
 	key  string // folder path, code name, provider name
 	idx  int
 }
@@ -39,6 +39,7 @@ func (m *Model) settingsRows() []settingsRow {
 	for i, p := range s.Providers {
 		rows = append(rows, settingsRow{kind: "provider", key: p.Name, idx: i})
 	}
+	rows = append(rows, settingsRow{kind: "limit"})
 	return rows
 }
 
@@ -98,11 +99,7 @@ func (m *Model) viewSettings() string {
 		lines = append(lines, sel(i, fmt.Sprintf("%-14s %-22s   ", m.t("required"), trunc(k+"/", 22))+strings.Join(s.Required[k], ", ")))
 		i++
 	}
-	days := m.t("reviewOff")
-	if s.ReviewDays > 0 {
-		days = m.t("reviewDays", s.ReviewDays)
-	}
-	lines = append(lines, sel(i, days))
+	lines = append(lines, sel(i, m.daysText()))
 	i++
 
 	lines = append(lines, "", m.st.label.Render(strings.ToUpper(m.t("providers"))))
@@ -132,10 +129,25 @@ func (m *Model) viewSettings() string {
 		}
 		i++
 	}
+	lines = append(lines, sel(i, m.limitText()))
 
 	lines = append(lines, "", m.st.label.Render(strings.ToUpper(m.t("style")))+"  "+m.styleChoice(s.Style), m.st.dim.Render(m.t("styleNote")))
 	lines = append(lines, "", m.st.dim.Render(trunc(s.Path, m.w-2)))
 	return strings.Join(lines, "\n")
+}
+
+func (m *Model) daysText() string {
+	if m.settings.ReviewDays <= 0 {
+		return m.t("reviewOff")
+	}
+	return m.t("reviewDays", m.settings.ReviewDays)
+}
+
+func (m *Model) limitText() string {
+	if m.settings.MonthLimit <= 0 {
+		return m.t("noMonthLimit")
+	}
+	return m.t("monthLimit", m.settings.MonthLimit)
 }
 
 func (m *Model) selRow(selected bool, row string) string {
@@ -220,16 +232,11 @@ func (m *Model) onSettingsKey(key string) tea.Cmd {
 			return m.patch(service.SettingsPatch{Required: &c})
 		}
 	case "days":
-		days := s.ReviewDays
-		switch key {
-		case "+", "l", "right":
-			days += reviewStep
-		case "-", "h", "left":
-			days = max(0, days-reviewStep)
-		default:
-			return nil
+		return m.onDaysKey(key)
+	case "limit":
+		if key == "enter" {
+			m.edit("limit", strconv.FormatFloat(s.MonthLimit, 'f', -1, 64))
 		}
-		return m.patch(service.SettingsPatch{ReviewDays: &days})
 	case "provider":
 		p := s.Providers[r.idx]
 		switch key {
@@ -249,6 +256,20 @@ func (m *Model) onSettingsKey(key string) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+// onDaysKey moves the age of the review date check in steps, e.g. "+": 180 → 210 days.
+func (m *Model) onDaysKey(key string) tea.Cmd {
+	days := m.settings.ReviewDays
+	switch key {
+	case "+", "l", "right":
+		days += reviewStep
+	case "-", "h", "left":
+		days = max(0, days-reviewStep)
+	default:
+		return nil
+	}
+	return m.patch(service.SettingsPatch{ReviewDays: &days})
 }
 
 func (m *Model) patch(p service.SettingsPatch) tea.Cmd {
@@ -309,6 +330,8 @@ func (m *Model) settingPrompt() string {
 		return m.t("prompt.newCodename")
 	case "required":
 		return m.t("required") + " " + arg
+	case "limit":
+		return m.t("prompt.limit")
 	case "model", "price":
 		i, _ := strconv.Atoi(arg)
 		name := ""
@@ -347,6 +370,12 @@ func (m *Model) submitSetting(text string) tea.Cmd {
 		}
 		c[arg] = fields
 		return m.patch(service.SettingsPatch{Required: &c})
+	case "limit":
+		limit, err := strconv.ParseFloat(strings.ReplaceAll(text, ",", "."), 64)
+		if err != nil {
+			return nil
+		}
+		return m.patch(service.SettingsPatch{MonthLimit: &limit})
 	case "model", "price":
 		i, err := strconv.Atoi(arg)
 		if err != nil || i >= len(s.Providers) {

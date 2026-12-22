@@ -129,7 +129,11 @@ QtObject {
         if (!usage || !usage.cost) {
             return ""
         }
-        return usage.cost.toLocaleString(Qt.locale(), "f", 2) + " " + (currency === "EUR" ? "€" : "$")
+        return amount(usage.cost, currency)
+    }
+
+    function amount(value, currency) {
+        return value.toLocaleString(Qt.locale(), "f", 2) + " " + (currency === "EUR" ? "€" : "$")
     }
 
     // Token use of a batch, live while the AI works.

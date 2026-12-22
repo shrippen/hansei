@@ -13,6 +13,8 @@ func (s *Service) Home() (HomeView, error) {
 		h.Stats.Spark, h.Stats.SparkDays = []float64{}, []string{}
 	}
 
+	h.Costs, h.MonthLimit = s.monthCosts()
+
 	s.store.Lock()
 	defer s.store.Unlock()
 	for _, b := range s.store.All() {

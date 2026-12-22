@@ -26,17 +26,18 @@ Kirigami.ScrollablePage {
         const start = new Date()
         start.setDate(1)
         start.setHours(0, 0, 0, 0)
-        const u = { in: 0, out: 0, cost: 0, tasks: 0 }
+        const u = { in: 0, out: 0, tasks: 0 }
         for (const b of store.batches) {
             if (new Date(b.created) >= start && (b.usage.in + b.usage.out) > 0) {
                 u.in += b.usage.in
                 u.out += b.usage.out
-                u.cost += b.usage.cost || 0
                 u.tasks++
             }
         }
         return u
     }
+    readonly property var costs: store.home.costs || []
+    readonly property string usageText: i18np("one task", "%1 tasks", monthUsage.tasks) + (monthUsage.tasks > 0 ? " · " + store.tokens(monthUsage) : "")
     readonly property var oldestWaiting: waitingBatches.length > 0 ? waitingBatches.reduce((a, b) => new Date(b.created) < new Date(a.created) ? b : a) : null
     readonly property var recentTasks: {
         try {
@@ -173,10 +174,52 @@ Kirigami.ScrollablePage {
                 }
             }
             Tile {
-                visible: page.tileColumns === 5
+                visible: page.tileColumns === 5 && page.costs.length === 0
                 label: i18n("AI this month")
-                value: page.monthUsage.cost > 0 ? page.store.money(page.monthUsage, page.store.currencyOf(null)) : page.store.tokens(page.monthUsage)
-                detail: i18np("one task", "%1 tasks", page.monthUsage.tasks) + (page.monthUsage.cost > 0 ? " · " + page.store.tokens(page.monthUsage) : "")
+                value: page.store.tokens(page.monthUsage)
+                detail: i18np("one task", "%1 tasks", page.monthUsage.tasks)
+            }
+            // With costs: the sum of the month per currency, one bar per day (hover reads date and cost).
+            Repeater {
+                model: page.costs
+                Tile {
+                    id: costTile
+                    required property var modelData
+                    readonly property real limit: page.store.home.monthLimit || 0
+                    readonly property real peak: Math.max(...modelData.days)
+                    readonly property bool reached: limit > 0 && modelData.sum >= limit
+                    Layout.columnSpan: page.tileColumns === 3 ? 3 : 1
+                    label: i18n("AI costs this month")
+                    value: page.store.amount(modelData.sum, modelData.currency)
+                    detail: limit > 0 ? i18n("of %1 · %2", page.store.amount(limit, modelData.currency), page.usageText) : page.usageText
+                    QQC2.Label {
+                        visible: costTile.reached
+                        text: i18n("Limit reached, no further paid AI runs")
+                        font: Kirigami.Theme.smallFont
+                        color: KanteStyle.negativeTextColor
+                        wrapMode: Text.Wrap
+                        Layout.fillWidth: true
+                    }
+                    KanteBarChart {
+                        compact: true
+                        visible: costTile.peak > 0
+                        values: costTile.modelData.days
+                        labels: values.map((v, i) => Qt.formatDate(new Date(new Date().getFullYear(), new Date().getMonth(), i + 1), Qt.DefaultLocaleShortDate))
+                        highlight: values.length - 1
+                        series: 3
+                        formatter: v => page.store.amount(v, costTile.modelData.currency)
+                        implicitWidth: values.length * Kirigami.Units.gridUnit * 0.4
+                        Layout.topMargin: Kirigami.Units.smallSpacing
+                    }
+                    QQC2.Label {
+                        visible: costTile.peak > 0
+                        text: i18n("Per day since the 1st, %1 at most", page.store.amount(costTile.peak, costTile.modelData.currency))
+                        font: Kirigami.Theme.smallFont
+                        color: KanteStyle.mutedTextColor
+                        wrapMode: Text.Wrap
+                        Layout.fillWidth: true
+                    }
+                }
             }
             Tile {
                 visible: page.tileColumns === 5

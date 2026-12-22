@@ -161,6 +161,14 @@ var texts = map[string][2]string{
 	"keys.reason":        {"Enter ablehnen · Tab + neu vorschlagen · Ziffer Schnellgrund · Esc abbrechen", "Enter reject · Tab + propose again · digit quick reason · Esc cancel"},
 	"help":               {"Hilfe", "Help"},
 	"quit":               {"q beenden", "q quit"},
+
+	"aiCosts":      {"KI-Kosten diesen Monat", "AI costs this month"},
+	"costOf":       {"%s von %s", "%s of %s"},
+	"costPeak":     {"je Tag, höchstens %s", "per day, %s at most"},
+	"limitReached": {"Grenze erreicht", "limit reached"},
+	"monthLimit":   {"KI höchstens %g je Monat und Währung", "AI at most %g per month and currency"},
+	"noMonthLimit": {"KI ohne Monatsgrenze", "AI without a monthly limit"},
+	"prompt.limit": {"Monatsgrenze für KI-Kosten (0: keine)", "Monthly limit for AI costs (0: none)"},
 }
 
 // n picks the singular text (key+"1") when the first number is 1.

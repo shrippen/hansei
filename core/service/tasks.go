@@ -49,6 +49,9 @@ func (s *Service) task(in TaskInput, origin batch.Batch) (BatchSummary, error) {
 	if err != nil {
 		return BatchSummary{}, err
 	}
+	if err := s.withinLimit(prov); err != nil {
+		return BatchSummary{}, err
+	}
 
 	now := s.opts.Now()
 	b := &origin
@@ -75,7 +78,7 @@ func (s *Service) task(in TaskInput, origin batch.Batch) (BatchSummary, error) {
 		} else {
 			out, err = agent.Create(ctx, s.env(prov, b.ID), instruction, scope)
 		}
-		s.finishCreate(b.ID, prov, out, err)
+		s.finishCreate(b.ID, prov, out, stopReason(ctx, err))
 	})
 	return sum, nil
 }
@@ -129,9 +132,7 @@ func (s *Service) progress(id string, prov llm.Provider, e llm.Event) {
 		s.store.Unlock()
 		live.In += e.Usage.In
 		live.Out += e.Usage.Out
-		if pc := s.priceOf(prov); pc != nil {
-			live.Cost += (float64(e.Usage.In)*pc.PriceIn + float64(e.Usage.Out)*pc.PriceOut) / perMillion
-		}
+		live.Cost += s.watchCost(id, prov, e.Usage)
 		raw, _ := json.Marshal(live)
 		s.publish(Event{Kind: EventUsage, Batch: id, Text: string(raw)})
 	case llm.EventTool:
@@ -155,7 +156,7 @@ func (s *Service) progress(id string, prov llm.Provider, e llm.Event) {
 
 // start runs fn in the background and tracks it for Close and Cancel.
 func (s *Service) start(id string, fn func(ctx context.Context)) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancelCause(context.Background())
 	s.runMu.Lock()
 	s.running[id] = cancel
 	s.runMu.Unlock()
@@ -166,7 +167,7 @@ func (s *Service) start(id string, fn func(ctx context.Context)) {
 			s.runMu.Lock()
 			delete(s.running, id)
 			s.runMu.Unlock()
-			cancel()
+			cancel(nil)
 			s.publish(Event{Kind: EventBatch, Batch: id})
 		}()
 		fn(ctx)
@@ -174,26 +175,28 @@ func (s *Service) start(id string, fn func(ctx context.Context)) {
 }
 
 // Cancel stops a running AI task of a batch.
-func (s *Service) Cancel(id string) error { s.cancel(id); return nil }
+func (s *Service) Cancel(id string) error { s.cancel(id, nil); return nil }
 
-func (s *Service) cancel(id string) {
+// cancel stops a run; cause is what the batch shows as its error, nil for a stop by hand.
+func (s *Service) cancel(id string, cause error) {
 	s.runMu.Lock()
 	cancel, ok := s.running[id]
 	s.runMu.Unlock()
 	if ok {
-		cancel()
+		cancel(cause)
 	}
 }
 
 // finishCreate stores the outcome of a create run.
 func (s *Service) finishCreate(id string, prov llm.Provider, out agent.Outcome, runErr error) {
+	cost := s.recordCost(id, prov, out.Usage) // also for a batch deleted meanwhile
 	s.store.Lock()
 	defer s.store.Unlock()
 	b, err := s.store.Get(id)
 	if err != nil {
 		return
 	}
-	s.addUsage(b, prov, out.Usage)
+	addUsage(b, out.Usage, cost)
 	b.Progress = ""
 	b.Updated = s.opts.Now()
 	if out.Title != "" {
@@ -249,25 +252,10 @@ func (s *Service) addProposals(b *batch.Batch, props []agent.Proposal, author ba
 	}
 }
 
-func (s *Service) addUsage(b *batch.Batch, prov llm.Provider, u llm.Usage) {
+func addUsage(b *batch.Batch, u llm.Usage, cost float64) {
 	b.Usage.In += u.In
 	b.Usage.Out += u.Out
-	if pc := s.priceOf(prov); pc != nil {
-		b.Usage.Cost += (float64(u.In)*pc.PriceIn + float64(u.Out)*pc.PriceOut) / perMillion
-	}
-}
-
-// priceOf returns the configured provider with its prices, or nil.
-func (s *Service) priceOf(prov llm.Provider) *config.Provider {
-	if prov == nil {
-		return nil
-	}
-	s.cfgMu.Lock()
-	defer s.cfgMu.Unlock()
-	if pc, ok := s.cfg.ProviderByName(prov.Name()); ok {
-		return &pc
-	}
-	return nil
+	b.Usage.Cost += cost
 }
 
 // Feedback stores your message and lets the AI revise the batch.
@@ -311,13 +299,16 @@ func (s *Service) Feedback(in FeedbackInput) (batch.Message, error) {
 	s.publish(Event{Kind: EventBatch, Batch: b.ID})
 
 	prov, err := s.provider(b.Provider)
+	if err == nil {
+		err = s.withinLimit(prov)
+	}
 	if err != nil {
 		s.endRevision(b.ID, nil, agent.Outcome{}, err)
 		return msg, err
 	}
 	s.start(b.ID, func(ctx context.Context) {
 		out, err := agent.Revise(ctx, s.env(prov, b.ID), snapshot, msg)
-		s.endRevision(b.ID, prov, out, err)
+		s.endRevision(b.ID, prov, out, stopReason(ctx, err))
 	})
 
 	if in.Remember {
@@ -338,15 +329,14 @@ func (s *Service) Regenerate(id, path, hunk string) (batch.Message, error) {
 
 // endRevision stores the outcome of a revision run.
 func (s *Service) endRevision(id string, prov llm.Provider, out agent.Outcome, runErr error) {
+	cost := s.recordCost(id, prov, out.Usage) // also for a batch deleted meanwhile
 	s.store.Lock()
 	defer s.store.Unlock()
 	b, err := s.store.Get(id)
 	if err != nil {
 		return
 	}
-	if prov != nil {
-		s.addUsage(b, prov, out.Usage)
-	}
+	addUsage(b, out.Usage, cost)
 	b.Revising, b.Progress, b.Error = false, "", ""
 	b.Updated = s.opts.Now()
 	before := versionCounts(b)

@@ -20,6 +20,7 @@ func fullPatch() SettingsPatch {
 		Codenames:  ptr(map[string]string{"ALT": "Neu"}),
 		Required:   ptr(map[string][]string{"IT": {"Gerät"}}),
 		ReviewDays: ptr(42),
+		MonthLimit: ptr(12.5),
 		Rulebooks:  ptr([]config.Rulebook{{Folder: "IT", Files: []string{"IT/Design.md"}}}),
 	}
 }
@@ -98,6 +99,7 @@ func TestSetSettingsRejectsBadValues(t *testing.T) {
 	for name, p := range map[string]SettingsPatch{
 		"style":    {Style: ptr("bunt")},
 		"provider": {Provider: ptr("fehlt")},
+		"limit":    {MonthLimit: ptr(-1.0)},
 		"model":    {Providers: ptr([]ProviderView{{Name: "script", Kind: "script"}})},
 	} {
 		if _, err := s.SetSettings(p); err == nil {

@@ -665,7 +665,7 @@ func (s *Service) JournalDiff(id string) (CompareView, error) {
 
 // Discard throws a batch away (nothing already written is touched).
 func (s *Service) Discard(id string) error {
-	s.cancel(id)
+	s.cancel(id, nil)
 	s.store.Lock()
 	defer s.store.Unlock()
 	b, err := s.store.Get(id)

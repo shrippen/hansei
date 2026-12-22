@@ -26,6 +26,16 @@ type Day struct {
 	Reviewed   int     `json:"reviewed"`
 	Conformity float64 `json:"conformity"`
 	HasConf    bool    `json:"hasConf"`
+
+	// AI costs of the day per currency, e.g. "EUR": 0.42. Currencies are never added up.
+	Costs map[string]float64 `json:"costs,omitempty"`
+}
+
+// MonthCost is what the AI cost this month in one currency.
+type MonthCost struct {
+	Currency string    `json:"currency"`
+	Sum      float64   `json:"sum"`
+	Days     []float64 `json:"days"` // from the first of the month to today
 }
 
 // Summary is what the start page shows.
@@ -84,6 +94,45 @@ func (s *Stats) Conformity(now time.Time, share float64) error {
 	}
 	d.Conformity, d.HasConf = share, true
 	return s.save()
+}
+
+// Spent adds the cost of an AI run to today.
+func (s *Stats) Spent(now time.Time, currency string, cost float64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.day(now)
+	if d.Costs == nil {
+		d.Costs = map[string]float64{}
+	}
+	d.Costs[currency] += cost
+	return s.save()
+}
+
+// Month sums the AI costs of the current month, one entry per currency.
+func (s *Stats) Month(now time.Time) []MonthCost {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sums := map[string]*MonthCost{}
+	for i := range now.Day() {
+		d, ok := s.Days[now.AddDate(0, 0, i+1-now.Day()).Format(dayLayout)]
+		if !ok {
+			continue
+		}
+		for currency, cost := range d.Costs {
+			if sums[currency] == nil {
+				sums[currency] = &MonthCost{Currency: currency, Days: make([]float64, now.Day())}
+			}
+			sums[currency].Sum += cost
+			sums[currency].Days[i] = cost
+		}
+	}
+
+	out := make([]MonthCost, 0, len(sums))
+	for _, m := range sums {
+		out = append(out, *m)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Currency < out[j].Currency })
+	return out
 }
 
 // Summary computes streak, today's count, the value a week ago and the sparkline.

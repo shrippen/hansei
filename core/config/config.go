@@ -88,6 +88,7 @@ type Config struct {
 	Language      string     `yaml:"language,omitempty" json:"language,omitempty"`
 	MaxBatchFiles int        `yaml:"max_batch_files,omitempty" json:"maxBatchFiles"`
 	MaxTurns      int        `yaml:"max_turns,omitempty" json:"maxTurns"`
+	MonthLimit    float64    `yaml:"month_limit,omitempty" json:"monthLimit"` // most the AI may cost per month and currency; 0: no limit
 	ImportQueue   string     `yaml:"import_queue,omitempty" json:"importQueue,omitempty"`
 	StatusNote    string     `yaml:"status_note,omitempty" json:"statusNote,omitempty"`
 
@@ -196,6 +197,9 @@ func (c *Config) Validate() error {
 	}
 	if _, ok := c.ProviderByName(c.Provider); !ok {
 		return fmt.Errorf("config: provider %q is not configured", c.Provider)
+	}
+	if c.MonthLimit < 0 {
+		return fmt.Errorf("config: month_limit is negative: %g", c.MonthLimit)
 	}
 	return nil
 }

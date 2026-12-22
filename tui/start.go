@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -89,6 +90,11 @@ func (m *Model) viewStart() string {
 	if waiting := m.waitingLines(w); len(waiting) > 0 {
 		lines = append(lines, m.st.label.Render(strings.ToUpper(m.t("waiting")))+m.st.dim.Render("  Tab"))
 		lines = append(lines, waiting...)
+		lines = append(lines, "")
+	}
+	if costs := m.costLines(); len(costs) > 0 {
+		lines = append(lines, m.st.label.Render(strings.ToUpper(m.t("aiCosts"))))
+		lines = append(lines, costs...)
 		lines = append(lines, "")
 	}
 	lines = append(lines, m.st.label.Render(strings.ToUpper(m.t("findings"))))
@@ -181,6 +187,33 @@ func (m *Model) spark(vals []float64) string {
 		b.WriteRune(runes[clamp(i, 0, len(runes)-1)])
 	}
 	return m.st.chipOK.Render(b.String())
+}
+
+// costLines shows this month's AI costs, a line per currency: the sum, the limit and a bar per
+// day between the first and the last day, e.g. "3.20 EUR of 10.00 EUR   1. ▁▁▅ 3.  per day, …".
+func (m *Model) costLines() []string {
+	var out []string
+	for _, c := range m.home.Costs {
+		money := func(v float64) string { return fmt.Sprintf("%.2f %s", v, c.Currency) }
+		sum := m.st.strong.Render(money(c.Sum))
+		if limit := m.home.MonthLimit; limit > 0 {
+			sum = m.st.strong.Render(m.t("costOf", money(c.Sum), money(limit)))
+			if c.Sum >= limit {
+				sum += "  " + m.st.chipFail.Render(m.t("limitReached"))
+			}
+		}
+
+		line := "  " + sum
+		if peak := slices.Max(c.Days); peak > 0 {
+			shares := make([]float64, len(c.Days))
+			for i, v := range c.Days {
+				shares[i] = v / peak
+			}
+			line += m.st.dim.Render("   1. ") + m.spark(shares) + m.st.dim.Render(fmt.Sprintf(" %d.  ", len(c.Days))+m.t("costPeak", money(peak)))
+		}
+		out = append(out, line)
+	}
+	return out
 }
 
 // findingLines lists the findings of one rule under its row.

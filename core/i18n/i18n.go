@@ -66,6 +66,8 @@ var catalog = map[string][2]string{ // key → {de, en}
 	"reason.style":      {"Stil", "Style"},
 	"reason.later":      {"Später", "Later"},
 	"reason.question":   {"Rückfrage", "Question"},
+
+	"monthLimit": {"Monatsgrenze erreicht: Die KI hat in diesem Monat %.2f von %.2f %s gekostet. Die Grenze steht in den Einstellungen.", "Monthly limit reached: the AI has cost %.2f of %.2f %s this month. The limit is in the settings."},
 }
 
 // T formats a catalog text.

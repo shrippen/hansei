@@ -1,0 +1,47 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+
+	"git.arianw.de/shrippen/hansei/core/service"
+	"git.arianw.de/shrippen/hansei/core/stats"
+)
+
+// The start page names sum, limit and what the bars mean; without costs there is no section.
+func TestCostLines(t *testing.T) {
+	m := New(nil, "de", "kante")
+	m.w, m.h, m.screen = 100, 40, scrStart
+	if out := render(t, m, "nocosts"); strings.Contains(out, "KI-KOSTEN") {
+		t.Errorf("section without costs:\n%s", out)
+	}
+
+	m.home = service.HomeView{MonthLimit: 5, Costs: []stats.MonthCost{{Currency: "EUR", Sum: 5.5, Days: []float64{1.5, 0, 4}}}}
+	out := render(t, m, "costs")
+	for _, want := range []string{"KI-KOSTEN DIESEN MONAT", "5.50 EUR von 5.00 EUR", "Grenze erreicht", "1. ▃▁█ 3.", "je Tag, höchstens 4.00 EUR"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+}
+
+// Enter on the last row edits the limit; a comma is fine, text is not.
+func TestEditMonthLimit(t *testing.T) {
+	m := openReview(t)
+	m.screen = scrSettings
+	run(m, m.loadSettings())
+	for range m.settingsRows() {
+		run(m, m.onSettingsKey("j"))
+	}
+	for _, c := range []struct {
+		text string
+		want float64
+	}{{"12,5", 12.5}, {"viel", 12.5}, {"-3", 12.5}, {"0", 0}} {
+		run(m, m.onSettingsKey("enter"))
+		m.input.SetValue(c.text)
+		run(m, m.submitInput())
+		if s, _ := m.api.Settings(); s.MonthLimit != c.want {
+			t.Errorf("%q: limit %v, want %v", c.text, s.MonthLimit, c.want)
+		}
+	}
+}

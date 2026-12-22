@@ -1559,3 +1559,27 @@ msgstr "KI-Überarbeitungen deiner Obsidian-Notizen gegenlesen, Batch für Batch
 #: qml/components/FailureMessage.qml:17
 msgid "Close"
 msgstr "Schließen"
+
+#: qml/components/MonthLimit.qml
+msgid "Monthly limit for AI costs (empty: none)"
+msgstr "Monatsgrenze für KI-Kosten (leer: keine)"
+
+#: qml/components/MonthLimit.qml
+msgid "Counted from the prices above. Without a price a run is not counted; the limit holds for each currency."
+msgstr "Gerechnet mit den Preisen oben. Ohne Preis zählt ein Lauf nicht; die Grenze gilt je Währung."
+
+#: qml/StartPage.qml
+msgid "AI costs this month"
+msgstr "KI-Kosten diesen Monat"
+
+#: qml/StartPage.qml
+msgid "Limit reached, no further paid AI runs"
+msgstr "Grenze erreicht, keine weiteren bezahlten KI-Läufe"
+
+#: qml/StartPage.qml
+msgid "Per day since the 1st, %1 at most"
+msgstr "Je Tag seit dem 1., höchstens %1"
+
+#: qml/StartPage.qml
+msgid "of %1 · %2"
+msgstr "von %1 · %2"

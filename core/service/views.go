@@ -184,6 +184,8 @@ type HomeView struct {
 	Notes        int               `json:"notes"`
 	Open         map[string]string `json:"open"` // rule → ID of an open batch built from it
 	Checked      time.Time         `json:"checked"`
+	Costs        []stats.MonthCost `json:"costs"`      // AI costs of this month, one entry per currency
+	MonthLimit   float64           `json:"monthLimit"` // 0: no limit
 }
 
 // Estimate is the expected size of a task.
@@ -233,6 +235,7 @@ type SettingsView struct {
 	Style         string              `json:"style"`
 	MaxBatchFiles int                 `json:"maxBatchFiles"`
 	ReviewDays    int                 `json:"reviewDays"`
+	MonthLimit    float64             `json:"monthLimit"`
 	ReviewField   string              `json:"reviewField"`
 	Codenames     map[string]string   `json:"codenames"`
 	Required      map[string][]string `json:"required"`
@@ -252,6 +255,7 @@ type SettingsPatch struct {
 	Codenames  *map[string]string   `json:"codenames,omitempty"`
 	Required   *map[string][]string `json:"required,omitempty"`
 	ReviewDays *int                 `json:"reviewDays,omitempty"`
+	MonthLimit *float64             `json:"monthLimit,omitempty"`
 	Rulebooks  *[]config.Rulebook   `json:"rulebooks,omitempty"`
 }
 
