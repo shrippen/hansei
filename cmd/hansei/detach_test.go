@@ -100,6 +100,9 @@ func TestDaemonUnit(t *testing.T) {
 	if err != nil {
 		t.Fatal("no unit of its own")
 	}
+	if !strings.Contains(string(raw), "--scope") {
+		t.Errorf("not a scope: %s", raw)
+	}
 	if strings.Contains(string(raw), "geheim") {
 		t.Errorf("a key on the command line: %s", raw)
 	}
