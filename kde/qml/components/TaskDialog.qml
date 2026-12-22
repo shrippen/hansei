@@ -19,6 +19,7 @@ Kirigami.Dialog {
     property alias findOnly: findSwitch.checked
     // Set before open() to prefill the sentence (start page, Dolphin).
     property string initialText: ""
+    property string draft: ""         // text of a refused task, for the next try
 
     readonly property real formWidth: Math.min(Kirigami.Units.gridUnit * 32, applicationWindow().width - Kirigami.Units.gridUnit * 4)
     readonly property var templates: [
@@ -35,7 +36,7 @@ Kirigami.Dialog {
     standardButtons: Kirigami.Dialog.NoButton
 
     function openWith(text, folders) {
-        initialText = text || ""
+        initialText = text || draft
         open()
         if (folders) {
             scope = folders
@@ -46,6 +47,7 @@ Kirigami.Dialog {
     onOpened: {
         taskText.text = initialText
         initialText = ""
+        draft = ""
         scope = []
         filter = ""
         findSwitch.checked = false
@@ -78,11 +80,14 @@ Kirigami.Dialog {
         if (taskText.text.trim() === "") {
             return
         }
-        store.call("task", { instruction: taskText.text, scope: scope, provider: provider, findOnly: findSwitch.checked }, r => {
+        const text = taskText.text
+        store.call("task", { instruction: text, scope: scope, provider: provider, findOnly: findSwitch.checked }, r => {
             if (r) {
                 store.batchID = r.id
                 store.path = ""
                 applicationWindow().show("board")
+            } else {
+                draft = text
             }
         })
         close()

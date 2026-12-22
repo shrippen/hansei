@@ -76,6 +76,7 @@ type Model struct {
 	compareTitle string
 	rule         *service.RuleSectionView
 	findings     *service.FindingsView
+	draft        string // text of a refused task, for the next try
 	expanded     string // start page: rule whose findings are open
 	findOnly     bool   // new task: only find notes
 	live         map[string]batch.Usage

@@ -23,13 +23,14 @@ ColumnLayout {
             Layout.fillWidth: true
         }
         QQC2.TextField {
-            text: limit.settings.monthLimit ? limit.settings.monthLimit.toLocaleString(Qt.locale(), "f", 2) : ""
+            text: limit.settings.monthLimit ? String(limit.settings.monthLimit).replace(".", Qt.locale().decimalPoint) : ""
             placeholderText: i18n("none")
-            validator: DoubleValidator { bottom: 0 }
+            // Empty has to count as an answer; a DoubleValidator would wait for more.
+            validator: RegularExpressionValidator { regularExpression: /([0-9]+([.,][0-9]*)?)?/ }
             horizontalAlignment: Text.AlignRight
             Layout.preferredWidth: Kirigami.Units.gridUnit * 6
             onActiveFocusChanged: limit.store.typing = activeFocus
-            onEditingFinished: limit.changed(text === "" ? 0 : Number.fromLocaleString(Qt.locale(), text))
+            onEditingFinished: limit.changed(Number(text.replace(",", ".")) || 0)
             KanteFieldSkin { control: parent }
         }
     }

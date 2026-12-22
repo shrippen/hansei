@@ -14,12 +14,19 @@ import (
 
 var taskTemplates = []string{"template1", "template2", "template3"}
 
+// refusedTask is the error of a task that did not start, with its text.
+type refusedTask struct {
+	error
+	text string
+}
+
 // Task screen.
 func (m *Model) openTask() tea.Cmd {
 	m.back, m.screen = m.screen, scrTask
 	m.taskField, m.estimate, m.findOnly = 0, nil, false
 	m.scopeSel, m.scopeRow = map[string]bool{}, 0
-	m.task.Reset()
+	m.task.SetValue(m.draft)
+	m.draft = ""
 	m.task.Focus()
 	for i, p := range m.status.Providers {
 		if p.Default {
@@ -77,7 +84,7 @@ func (m *Model) onTaskKey(k tea.KeyMsg) tea.Cmd {
 		m.task.Blur()
 		return func() tea.Msg {
 			if _, err := m.api.Task(in); err != nil {
-				return errMsg{err}
+				return errMsg{refusedTask{err, in.Instruction}}
 			}
 			return m.loadBatches()()
 		}

@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -198,8 +199,8 @@ func (c *Config) Validate() error {
 	if _, ok := c.ProviderByName(c.Provider); !ok {
 		return fmt.Errorf("config: provider %q is not configured", c.Provider)
 	}
-	if c.MonthLimit < 0 {
-		return fmt.Errorf("config: month_limit is negative: %g", c.MonthLimit)
+	if !(c.MonthLimit >= 0) || math.IsInf(c.MonthLimit, 0) { // NaN is not >= 0
+		return fmt.Errorf("config: month_limit is no amount: %g", c.MonthLimit)
 	}
 	return nil
 }
