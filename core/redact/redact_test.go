@@ -111,3 +111,18 @@ func TestSettingKeysAreNotSecrets(t *testing.T) {
 		t.Error("webhook URL is a secret")
 	}
 }
+
+// A template's placeholder is no secret; the AI has to see it to replace it.
+func TestTemplatePlaceholder(t *testing.T) {
+	for _, text := range []string{"Token: {{token}}", "| Passwort | {{passwort}} |", "Token: {{ date:YYYY-MM }}"} {
+		if m := Find(text); len(m) != 0 {
+			t.Errorf("%s: %v", text, m)
+		}
+	}
+	for _, text := range []string{"Token: {{a}}geheim123", "password: {{ db_pass|default('hunter22') }}", "token: {{ 'hunter22' }}",
+		"token: {{hunter22}}", "postgres://u:{{x|d('hunter22')}}@h/db"} {
+		if len(Find(text)) == 0 {
+			t.Errorf("%s: the secret is missed", text)
+		}
+	}
+}

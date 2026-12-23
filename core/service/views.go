@@ -8,6 +8,7 @@ import (
 	"git.arianw.de/shrippen/hansei/core/diff"
 	"git.arianw.de/shrippen/hansei/core/rules"
 	"git.arianw.de/shrippen/hansei/core/stats"
+	"git.arianw.de/shrippen/hansei/core/update"
 )
 
 // Views are the JSON shapes the UIs (TUI, KDE app, scripts) receive. They carry display
@@ -44,6 +45,15 @@ type StatusView struct {
 	Lang      string         `json:"lang"`
 	Demo      bool           `json:"demo"`
 	Running   int            `json:"running"`
+	Reasons   []ReasonView   `json:"reasons"` // quick reasons for rejecting and feedback
+}
+
+// ReasonView is one quick reason and where it is offered.
+type ReasonView struct {
+	Code     string `json:"code"`
+	Label    string `json:"label"`
+	Reject   bool   `json:"reject"`
+	Feedback bool   `json:"feedback"`
 }
 
 // FileSummary is one file in a batch list.
@@ -90,6 +100,7 @@ type BatchView struct {
 	Thread      []batch.Message    `json:"thread"`
 	Suggestions []batch.Suggestion `json:"suggestions"`
 	Found       []batch.Found      `json:"found"`
+	First       string             `json:"first"` // file to show when the batch opens
 }
 
 // HunkView is one hunk with its state and explanation.
@@ -106,6 +117,7 @@ type HunkView struct {
 	NewStart int    `json:"newStart"`
 	NewCount int    `json:"newCount"`
 	Feedback int    `json:"feedback"` // thread messages about this hunk
+	Folded   bool   `json:"folded"`   // decided: only its header shows unless it is current or opened by hand
 }
 
 // VersionView is one version of a file.
@@ -126,7 +138,9 @@ type FileView struct {
 	Summary  string        `json:"summary,omitempty"`
 	Mode     string        `json:"mode"`
 	Rows     []diff.Row    `json:"rows"`
+	Folds    [][]int       `json:"folds"` // per row: hidden when all these hunks are folded, see folds
 	Hunks    []HunkView    `json:"hunks"`
+	First    int           `json:"first"` // hunk to show when the file opens
 	Versions []VersionView `json:"versions"`
 	Current  int           `json:"current"` // version number shown
 	Content  string        `json:"content"` // proposed content (masked unless revealed)
@@ -143,12 +157,14 @@ type CompareView struct {
 
 // DecideResult reports what a decision caused.
 type DecideResult struct {
-	File    FileSummary  `json:"file"`
-	Batch   BatchSummary `json:"batch"`
-	Written bool         `json:"written"`
-	Skipped bool         `json:"skipped"`
-	Done    bool         `json:"done"` // the batch is finished
-	Message string       `json:"message,omitempty"`
+	File     FileSummary  `json:"file"`
+	Batch    BatchSummary `json:"batch"`
+	Next     int          `json:"next"`     // next open change of the file
+	NextFile string       `json:"nextFile"` // next open file once this one is finished, "" if none
+	Written  bool         `json:"written"`
+	Skipped  bool         `json:"skipped"`
+	Done     bool         `json:"done"` // the batch is finished
+	Message  string       `json:"message,omitempty"`
 }
 
 // FindingsView is the rule report with display titles.
@@ -156,6 +172,14 @@ type FindingsView struct {
 	rules.Report
 	Titles map[string]string `json:"titles"`
 	Open   map[string]string `json:"open"` // rule → ID of an open batch built from it
+	Andon  *AndonView        `json:"andon,omitempty"`
+}
+
+// AndonView says how fresh and complete Andon's findings are; nil when Andon is not used.
+type AndonView struct {
+	Complete bool      `json:"complete"` // false: a finding that is gone may still hold
+	Error    string    `json:"error,omitempty"`
+	Checked  time.Time `json:"checked"`
 }
 
 // HomeView is the start page.
@@ -169,6 +193,10 @@ type HomeView struct {
 	Notes        int               `json:"notes"`
 	Open         map[string]string `json:"open"` // rule → ID of an open batch built from it
 	Checked      time.Time         `json:"checked"`
+	Costs        []stats.MonthCost `json:"costs"`      // AI costs of this month, one entry per currency
+	MonthLimit   float64           `json:"monthLimit"` // 0: no limit
+	Andon        *AndonView        `json:"andon,omitempty"`
+	Update       *update.Release   `json:"update,omitempty"` // a newer release to point at
 }
 
 // Estimate is the expected size of a task.
@@ -190,6 +218,7 @@ type JournalView struct {
 	Path    string    `json:"path"`
 	Time    time.Time `json:"time"`
 	Undone  bool      `json:"undone"`
+	Covered bool      `json:"covered"` // a later write of the batch is on top: that one is undone first
 	New     bool      `json:"new"`
 	Added   int       `json:"added"`
 	Removed int       `json:"removed"`
@@ -218,6 +247,9 @@ type SettingsView struct {
 	Style         string              `json:"style"`
 	MaxBatchFiles int                 `json:"maxBatchFiles"`
 	ReviewDays    int                 `json:"reviewDays"`
+	MonthLimit    float64             `json:"monthLimit"`
+	UpdateCheck   bool                `json:"updateCheck"`
+	UpdateOffered bool                `json:"updateOffered"` // false: a store build, the demo or HANSEI_UPDATE_CHECK=0
 	ReviewField   string              `json:"reviewField"`
 	Codenames     map[string]string   `json:"codenames"`
 	Required      map[string][]string `json:"required"`
@@ -228,16 +260,18 @@ type SettingsView struct {
 
 // SettingsPatch changes settings; nil fields stay as they are.
 type SettingsPatch struct {
-	Allow      *[]string            `json:"allow,omitempty"`
-	Block      *[]string            `json:"block,omitempty"`
-	LocalOnly  *[]string            `json:"localOnly,omitempty"`
-	Provider   *string              `json:"provider,omitempty"`
-	Providers  *[]ProviderView      `json:"providers,omitempty"`
-	Style      *string              `json:"style,omitempty"`
-	Codenames  *map[string]string   `json:"codenames,omitempty"`
-	Required   *map[string][]string `json:"required,omitempty"`
-	ReviewDays *int                 `json:"reviewDays,omitempty"`
-	Rulebooks  *[]config.Rulebook   `json:"rulebooks,omitempty"`
+	Allow       *[]string            `json:"allow,omitempty"`
+	Block       *[]string            `json:"block,omitempty"`
+	LocalOnly   *[]string            `json:"localOnly,omitempty"`
+	Provider    *string              `json:"provider,omitempty"`
+	Providers   *[]ProviderView      `json:"providers,omitempty"`
+	Style       *string              `json:"style,omitempty"`
+	Codenames   *map[string]string   `json:"codenames,omitempty"`
+	Required    *map[string][]string `json:"required,omitempty"`
+	ReviewDays  *int                 `json:"reviewDays,omitempty"`
+	MonthLimit  *float64             `json:"monthLimit,omitempty"`
+	UpdateCheck *bool                `json:"updateCheck,omitempty"`
+	Rulebooks   *[]config.Rulebook   `json:"rulebooks,omitempty"`
 }
 
 // ProviderCheck is the result of testing a provider.
@@ -275,7 +309,7 @@ type FeedbackInput struct {
 
 // Event is pushed to subscribers when something changes.
 type Event struct {
-	Kind  string `json:"kind"` // batch, progress, ai, toast, vault, settings
+	Kind  string `json:"kind"` // one of the event kinds below
 	Batch string `json:"batch,omitempty"`
 	Text  string `json:"text,omitempty"`
 	Path  string `json:"path,omitempty"` // toast about a written file: offers undo
@@ -287,6 +321,7 @@ const (
 	EventProgress = "progress"
 	EventAI       = "ai"
 	EventToast    = "toast"
+	EventError    = "error" // something was not saved; front ends show it until it is dismissed
 	EventVault    = "vault"
 	EventSettings = "settings"
 	EventUsage    = "usage" // live token use of a running batch, JSON batch.Usage in Text

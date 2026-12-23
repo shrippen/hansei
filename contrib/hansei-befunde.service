@@ -1,5 +1,6 @@
 # Optional scheduled run: turns rule findings into an AI batch each night (Reviergang).
 # Adjust the task text; the result waits in the review line, nothing is written without you.
+# Findings of one rule instead, e.g. what andon found: hansei befunde --batch docs.drift
 [Unit]
 Description=Hansei nightly round
 

@@ -8,6 +8,7 @@ import Kante
 Kirigami.Dialog {
     id: dialog
 
+    required property var store
     property int hunkIndex: -1
     property string quick: ""
 
@@ -20,8 +21,6 @@ Kirigami.Dialog {
     preferredHeight: form.implicitHeight + topPadding + bottomPadding + Kirigami.Units.gridUnit * 5
     standardButtons: Kirigami.Dialog.NoButton
 
-    readonly property var labels: ({ "wrong-fact": i18n("Wrong fact"), "unneeded": i18n("Not needed"), "too-long": i18n("Too long"), "style": i18n("Style"), "later": i18n("Later") })
-
     onOpened: {
         reason.text = ""
         quick = ""
@@ -31,7 +30,7 @@ Kirigami.Dialog {
     // Chip and text combine: "Wrong fact: Borg, not Restic".
     function finish(again) {
         const typed = reason.text.trim()
-        const chip = quick ? labels[quick] : ""
+        const chip = store.reasonLabel(quick)
         const text = chip && typed ? chip + ": " + typed : (typed || chip)
         rejectHunk(hunkIndex, text, again, quick)
         close()
@@ -50,12 +49,12 @@ Kirigami.Dialog {
             spacing: Kirigami.Units.smallSpacing
             Layout.fillWidth: true
             Repeater {
-                model: ["wrong-fact", "unneeded", "too-long", "style", "later"]
+                model: dialog.store.reasons.filter(r => r.reject)
                 delegate: KanteChip {
-                    required property string modelData
-                    text: dialog.labels[modelData]
-                    checked: dialog.quick === modelData
-                    onClicked: dialog.quick = dialog.quick === modelData ? "" : modelData
+                    required property var modelData
+                    text: modelData.label
+                    checked: dialog.quick === modelData.code
+                    onClicked: dialog.quick = dialog.quick === modelData.code ? "" : modelData.code
                 }
             }
         }

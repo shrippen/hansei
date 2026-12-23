@@ -22,13 +22,15 @@ a terminal interface and scripts are its front ends.
 | `core/diff/` | Comparing two texts into changes and rows a front end can draw. |
 | `core/agent/`, `core/llm/` | Turning a task or feedback into proposals; the providers (Claude, OpenAI-compatible, a scripted one without a model for tests). The agent reads the vault, never writes. |
 | `core/rules/`, `core/redact/` | The checks without AI and the rulebook notes; finding and masking secrets before text leaves the machine. |
+| `core/andon/` | Reading what Andon, the homelab dashboard, finds when it compares the notes with the compose files, and telling it how far the review is. |
+| `core/update/` | Asking the public list of releases whether a newer Hansei exists. |
 | `core/config/`, `core/secrets/`, `core/stats/`, `core/i18n/` | Settings file; API keys in the keyring; the daily history; the few texts the core itself produces. |
 | `core/testvault/` | Small vaults for tests. |
 | `tui/` | The terminal interface: screens, keys, drawing. `tui/kante/` is a synced copy of the palette. |
 | `kde/src/`, `kde/qml/`, `kde/po/` | The KDE app: the C++ client of the socket, the pages and their components, its translations. `kde/qml/Kante/` is a synced copy of the design system, never edited here. |
 | `cmd/hansei/`, `internal/cli/` | The program `hansei`: daemon, terminal interface and the commands for scripts; the hook for extra commands. |
 | `internal/demo/`, `demo/`, `kde/demo/` | The demo world with a scripted AI, only in a demo build; its start and screenshots. |
-| `contrib/`, `kde/dolphin/`, `scripts/`, `docs/`, `tools/` | systemd units; the Dolphin action; release gate and Kante sync; landing page; the structure check (synced copy). |
+| `contrib/`, `kde/dolphin/`, `kde/krunner/`, `scripts/`, `docs/`, `tools/` | systemd units; the Dolphin action; the KRunner plugin, which only starts the command `hansei auftrag`; release gate and Kante sync; landing page; the structure check (synced copy). |
 
 ## Layers
 
@@ -48,6 +50,9 @@ a terminal interface and scripts are its front ends.
       ▼             core/vault ─► the notes on disk
  the AI provider
  (agent reads core/vault too, through its tools)
+
+ core/service ─► core/andon ─► Andon in the home network
+ core/service ─► core/update ─► the public list of releases
 ```
 
 - A front end knows the core through `service.API` only, in process or over the
@@ -63,9 +68,11 @@ a terminal interface and scripts are its front ends.
   folders out. The service records every write in the journal, with the text before
   and after.
 - The agent proposes and never writes; only an accepted change reaches the vault,
-  through the service. One exception: the status note for Andon, which the service
-  rewrites itself after a review, without a journal entry.
+  through the service.
 - Text is redacted before it leaves the machine; only `core/llm` talks to a provider.
+- Only `core/andon` talks to Andon. It does not know the vault: the service drops what
+  concerns blocked folders and sends only counts and the IDs of Andon's own findings.
+- Only `core/update` asks for releases: one plain GET a day that tells nothing about the user.
 - `API`, the method list of `core/rpc` and the client stay equal: a new call is added
   to all three.
 - An error while saving is reported to the front end and never dropped.
@@ -80,28 +87,16 @@ a terminal interface and scripts are its front ends.
 | A new call for the front ends | `core/service/api.go` and its implementation, `core/rpc/methods.go` and `client.go`; then `kde/src/client.*` or the QML store, and `tui/` |
 | A rule of the review (order, folding, reasons) | `core/service/` or `core/batch/`, with a test; the front ends only show it |
 | A new check without AI | `core/rules/`, with a test |
+| A new finding from Andon | `core/andon/` (its name), its title and task in `core/i18n/` |
 | A new AI provider | `core/llm/` |
 | A new tool the AI may use | `core/agent/tools.go`; it reads through `core/vault` |
 | A new setting | `core/config/`, `core/service/settings.go` and `views.go`, the settings page in `kde/qml/` and `tui/settings.go` |
 | A text | In the KDE app with `i18n`, then `kde/po/`; in the terminal interface `tui/text.go`; a text the core produces in `core/i18n/` |
-| A new screen | A page in `kde/qml/` and a file in `tui/` |
+| A new screen | A page in `kde/qml/` and a file in `tui/` with its keys and its view |
 | A new command for scripts | `cmd/hansei/` |
 | A design element that is missing | Kante, then `scripts/sync-kante.sh`; never the copies here |
 
 ## Known deviations
 
-- Both front ends decide themselves which change and file come next and what is
-  folded; they already differ (`AUDIT.md`, finding 1).
-- The quick reasons stand in three places, differently; the core keeps no list
-  (`AUDIT.md`, finding 2).
-- Saving the settings carries every value over twice by hand (`AUDIT.md`, finding 3).
-- The folder tree of the settings reads the vault from disk itself, past `core/vault`
-  (`AUDIT.md`, finding 4).
-- Errors while saving a batch are dropped in seven places (`AUDIT.md`, finding 5);
-  so is an error while writing the status note (not in `AUDIT.md`).
 - `hansei import` takes a text from `core/i18n` itself instead of from the service
   (not in `AUDIT.md`).
-- `tui/update.go` holds the keys of all screens, `tui/parity.go` parts of five
-  screens (`AUDIT.md`, finding 7).
-- `core/service/tasks.go` holds AI runs and, beside them, findings, start page and
-  import (`AUDIT.md`, finding 8).

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"git.arianw.de/shrippen/hansei/core/batch"
@@ -131,6 +132,21 @@ func (r *run) external(p string) bool {
 	return r.env.Vault.LocalOnly(p) && !r.env.Provider.Local()
 }
 
+// source notes that the model got text of this note, so later rounds know what it may quote.
+func (r *run) source(p string) {
+	if !slices.Contains(r.out.Sources, p) {
+		r.out.Sources = append(r.out.Sources, p)
+	}
+}
+
+// withheld reports whether a note of the batch must not reach this provider (any more): its
+// folder was blocked or set to local models only since.
+func (r *run) withheld(p string) bool {
+	return !r.env.Vault.Allowed(p) || r.external(p)
+}
+
+var errWithheld = errors.New("this note must not be sent to this model; leave it unchanged")
+
 var errLocalOnly = errors.New("this note may only be sent to a local model; leave it unchanged")
 
 func (r *run) listNotes(_ context.Context, raw json.RawMessage) (string, error) {
@@ -181,7 +197,11 @@ func (r *run) search(_ context.Context, raw json.RawMessage) (string, error) {
 			b.WriteString("… more hits, refine the query\n")
 			break
 		}
+		r.source(h.Path)
 		fmt.Fprintf(&b, "%s:%d: %s\n", h.Path, h.Line, r.red.Redact(h.Text))
+	}
+	if n == 0 && len(r.env.Config.LocalOnly) > 0 && !r.env.Provider.Local() {
+		return "no hits; notes for local models only were not searched, so ask the reviewer before you call something missing", nil
 	}
 	if n == 0 {
 		return "no hits", nil
@@ -210,6 +230,7 @@ func (r *run) readNote(_ context.Context, raw json.RawMessage) (string, error) {
 	if len(content) > maxNote {
 		return "", fmt.Errorf("%s is too large to edit safely (%d bytes); leave it unchanged", p, len(content))
 	}
+	r.source(p)
 	if _, ok := r.read[p]; !ok || r.batch == nil {
 		r.read[p], r.exists[p] = content, true
 	}
@@ -220,6 +241,9 @@ func (r *run) readProposal(_ context.Context, raw json.RawMessage) (string, erro
 	p, err := pathArg(raw)
 	if err != nil {
 		return "", err
+	}
+	if r.withheld(p) {
+		return "", errWithheld
 	}
 	if prop, ok := r.props[p]; ok {
 		return r.red.Redact(prop.Content), nil
@@ -268,6 +292,9 @@ func (r *run) proposeEdit(_ context.Context, raw json.RawMessage) (string, error
 	if r.external(p) {
 		return "", errLocalOnly
 	}
+	if r.rejected(p) {
+		return "", fmt.Errorf("the reviewer rejected the changes to %s as a whole; leave it and say so in your reply", p)
+	}
 
 	// Existing notes must have been read first, so the proposal is based on their content.
 	base, read := r.read[p]
@@ -302,6 +329,15 @@ func (r *run) proposeEdit(_ context.Context, raw json.RawMessage) (string, error
 	}
 	r.props[p] = &Proposal{Path: p, Content: content, Summary: in.Summary, Changes: in.Changes, Base: base, Exists: r.exists[p]}
 	return fmt.Sprintf("proposal for %s stored (%s)", p, path.Base(p)), nil
+}
+
+// rejected reports whether the reviewer turned down this note of the batch as a whole.
+func (r *run) rejected(p string) bool {
+	if r.batch == nil {
+		return false
+	}
+	f, ok := r.batch.File(p)
+	return ok && (f.Status == batch.FileSkipped || f.Status == batch.FileUndone)
 }
 
 // newFiles counts notes in the batch after this run (existing batch files plus new proposals).

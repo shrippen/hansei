@@ -31,7 +31,7 @@ func TestRoundTrip(t *testing.T) {
 	}
 	defer cl.Close()
 
-	if st := cl.Status(); st.Notes != 7 || st.Lang != "de" {
+	if st, _ := cl.Status(); st.Notes != 7 || st.Lang != "de" {
 		t.Fatalf("status %+v", st)
 	}
 	events, stop := cl.Subscribe()

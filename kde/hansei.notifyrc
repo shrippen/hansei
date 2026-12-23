@@ -9,3 +9,10 @@ Name[de]=Batch bereit
 Comment=The AI finished a batch for review
 Comment[de]=Die KI hat einen Batch zum Gegenlesen fertig
 Action=Popup
+
+[Event/krunnerTask]
+Name=Task from KRunner
+Name[de]=Auftrag aus KRunner
+Comment=A task from KRunner was started or refused
+Comment[de]=Ein Auftrag aus KRunner wurde gestartet oder abgelehnt
+Action=Popup

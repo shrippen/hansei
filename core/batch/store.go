@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
@@ -81,14 +83,44 @@ func (s *Store) All() []*Batch {
 	return out
 }
 
-// Put adds or replaces a batch and saves it.
-func (s *Store) Put(b *Batch) error {
-	s.batches[b.ID] = b
-	return s.save(b)
+// Claims lists the IDs of outside findings: those open batches work on, and for those of
+// finished, failed and discarded ones when the last batch had them.
+func (s *Store) Claims() (open []string, past map[string]time.Time) {
+	open, past = []string{}, map[string]time.Time{}
+	for _, b := range s.batches {
+		switch b.Status {
+		case StatusDone, StatusFailed, StatusDiscarded:
+			for _, id := range b.Claims {
+				if b.Created.After(past[id]) {
+					past[id] = b.Created
+				}
+			}
+		default:
+			open = append(open, b.Claims...)
+		}
+	}
+	slices.Sort(open)
+	return open, past
 }
 
-// Save writes a batch atomically.
-func (s *Store) save(b *Batch) error {
+// Put saves a batch and adds it; a batch that cannot be saved is not added.
+func (s *Store) Put(b *Batch) error {
+	if err := s.Save(b); err != nil {
+		return err
+	}
+	s.batches[b.ID] = b
+	return nil
+}
+
+// Save persists a batch the caller modified under the lock. The batch remembers whether
+// that worked, so every view of it can say so.
+func (s *Store) Save(b *Batch) error {
+	b.SaveError = s.write(b)
+	return b.SaveError
+}
+
+// write stores a batch atomically.
+func (s *Store) write(b *Batch) error {
 	raw, err := json.MarshalIndent(b, "", " ")
 	if err != nil {
 		return err
@@ -100,9 +132,6 @@ func (s *Store) save(b *Batch) error {
 	}
 	return os.Rename(tmp, path)
 }
-
-// Save persists a batch the caller modified under the lock.
-func (s *Store) Save(b *Batch) error { return s.save(b) }
 
 func safeName(id string) string {
 	return strings.Map(func(r rune) rune {

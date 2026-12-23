@@ -65,7 +65,7 @@ func legacyBatch(dir, name string, read ReadFunc) (*Batch, error) {
 	b := &Batch{
 		ID: NewID(), Title: legacyTitle(name), Topic: legacyTopic(name), Source: SourceImport,
 		Status: StatusReview, Created: now, Updated: now, ImportDir: dir,
-		Instruction: name,
+		Instruction: name, Sources: []string{},
 	}
 
 	var proposed []string
@@ -84,6 +84,7 @@ func legacyBatch(dir, name string, read ReadFunc) (*Batch, error) {
 		rel, _ := filepath.Rel(dir, strings.TrimSuffix(p, legacyProposed))
 		rel = filepath.ToSlash(rel)
 		base, exists, err := read(rel)
+		b.Sources = append(b.Sources, rel) // also if it is left out here or gone: the old tool read it
 		if err != nil {
 			continue
 		}

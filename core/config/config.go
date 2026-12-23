@@ -4,8 +4,10 @@ package config
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -43,6 +45,20 @@ const (
 	dirMode              = 0o700
 )
 
+// Names of Andon's secrets in the keyring; no AI provider may have them.
+const (
+	AndonKey     = "andon"         // read token
+	AndonHookKey = "andon-webhook" // address that takes Hansei's state
+)
+
+// AndonName reports whether a keyring name belongs to Andon.
+func AndonName(name string) bool { return name == AndonKey || name == AndonHookKey }
+
+// IsWebURL reports whether u is an http or https address.
+func IsWebURL(u string) bool {
+	return strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://")
+}
+
 // Provider is one configured AI backend.
 type Provider struct {
 	Name     string       `yaml:"name" json:"name"`
@@ -73,6 +89,12 @@ type Checks struct {
 	ComposeCopies *bool               `yaml:"compose_copies,omitempty" json:"composeCopies,omitempty"`
 }
 
+// Andon is the dashboard that compares the notes with the compose files; its token is in the keyring.
+type Andon struct {
+	URL      string `yaml:"url,omitempty" json:"url,omitempty"`           // e.g. "https://andon.lan"; empty: not used
+	Template string `yaml:"template,omitempty" json:"template,omitempty"` // note that shows how a new service note looks, e.g. "IT/Vorlagen/Dienst.md"
+}
+
 // Config is the whole settings file.
 type Config struct {
 	Vault         string     `yaml:"vault" json:"vault"`
@@ -88,8 +110,11 @@ type Config struct {
 	Language      string     `yaml:"language,omitempty" json:"language,omitempty"`
 	MaxBatchFiles int        `yaml:"max_batch_files,omitempty" json:"maxBatchFiles"`
 	MaxTurns      int        `yaml:"max_turns,omitempty" json:"maxTurns"`
+	MonthLimit    float64    `yaml:"month_limit,omitempty" json:"monthLimit"` // most the AI may cost per month and currency; 0: no limit
 	ImportQueue   string     `yaml:"import_queue,omitempty" json:"importQueue,omitempty"`
-	StatusNote    string     `yaml:"status_note,omitempty" json:"statusNote,omitempty"`
+	Andon         Andon      `yaml:"andon,omitempty" json:"andon"`
+
+	NoUpdateCheck bool `yaml:"no_update_check,omitempty" json:"noUpdateCheck,omitempty"` // true: never ask for a newer release
 
 	path string
 }
@@ -196,6 +221,15 @@ func (c *Config) Validate() error {
 	}
 	if _, ok := c.ProviderByName(c.Provider); !ok {
 		return fmt.Errorf("config: provider %q is not configured", c.Provider)
+	}
+	if i := slices.IndexFunc(c.Providers, func(p Provider) bool { return AndonName(p.Name) }); i >= 0 {
+		return fmt.Errorf("config: provider name %q is reserved", c.Providers[i].Name)
+	}
+	if u := c.Andon.URL; u != "" && !IsWebURL(u) {
+		return fmt.Errorf("config: andon.url needs http:// or https://: %s", u)
+	}
+	if !(c.MonthLimit >= 0) || math.IsInf(c.MonthLimit, 0) { // NaN is not >= 0
+		return fmt.Errorf("config: month_limit is no amount: %g", c.MonthLimit)
 	}
 	return nil
 }

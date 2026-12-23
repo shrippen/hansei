@@ -48,8 +48,8 @@ var (
 	// Keys that name a setting about a secret rather than the secret itself (…_URL, …_METHOD, …_FILE).
 	settingKeyRe = regexp.MustCompile(`(?i)(?:ur[il]|endpoint|method|type|path|file|dir|name|user|username|mode|length|lifetime|expiry|expires|timeout|header|enabled?|algorithm|provider|scope)$`)
 	webhookRe    = regexp.MustCompile(`(?i)webhook`)
-	// Values that are references, not secrets: ${ENV}, <…>, "siehe Vaultwarden …", masks.
-	referenceRe = regexp.MustCompile(`(?i)^(?:\$\{[^}]*\}?|\$[A-Z_]+|<[^>]*>?|\[\[.*|siehe|see|vaultwarden|bitwarden|keepass|keychain|kwallet|env|n/?a|none|keins?|leer|empty|x+|\*+|•+|\.\.\.|…|⟦.*|true|false|ja|nein|yes|no|required|erforderlich|optional|ssh|oauth2?|oidc|sso|totp|2fa|mfa|hash(ed)?|bcrypt|argon2|—|-+)`)
+	// Values that are references, not secrets: ${ENV}, {{name}} (only a name), <…>, "siehe Vaultwarden …", masks.
+	referenceRe = regexp.MustCompile(`(?i)^(?:\{\{[\p{L}_ .:\-]*\}\}$|\$\{[^}]*\}?|\$[A-Z_]+|<[^>]*>?|\[\[.*|siehe|see|vaultwarden|bitwarden|keepass|keychain|kwallet|env|n/?a|none|keins?|leer|empty|x+|\*+|•+|\.\.\.|…|⟦.*|true|false|ja|nein|yes|no|required|erforderlich|optional|ssh|oauth2?|oidc|sso|totp|2fa|mfa|hash(ed)?|bcrypt|argon2|—|-+)`)
 )
 
 // Find returns all secret values in text, sorted and without overlaps.

@@ -98,8 +98,7 @@ Kirigami.Page {
             }
             batch = r
             if (!r.files.some(f => f.path === store.path)) {
-                const open = r.files.find(f => f.status === "open" || f.status === "stale")
-                store.path = (open || r.files[0] || { path: "" }).path
+                store.path = r.first
             }
             loadFile()
         })
@@ -119,7 +118,7 @@ Kirigami.Page {
             const same = file && file.path === r.path && file.batch === r.batch
             file = r
             if (!same) {
-                hunk = firstOpen()
+                hunk = r.first
                 diff.expanded = {}
                 page.context = 3
             }
@@ -142,25 +141,6 @@ Kirigami.Page {
         store.batchID = reviewable.length > 0 ? reviewable[0].id : ""
         store.path = ""
         loadBatch()
-    }
-
-    function firstOpen() {
-        if (!file) {
-            return 0
-        }
-        const i = file.hunks.findIndex(h => h.state === "pending")
-        return i < 0 ? 0 : i
-    }
-
-    function nextOpen() {
-        const n = file ? file.hunks.length : 0
-        for (let i = 1; i <= n; i++) {
-            const j = (hunk + i) % n
-            if (file.hunks[j].state === "pending") {
-                return j
-            }
-        }
-        return hunk
     }
 
     function current() {
@@ -214,14 +194,13 @@ Kirigami.Page {
             doneDialog.open()
         }
         if (r.written || r.skipped) {
-            const next = batch ? batch.files.find(f => f.path !== store.path && (f.status === "open" || f.status === "stale")) : null
-            if (next) {
-                store.path = next.path
+            if (r.nextFile) {
+                store.path = r.nextFile
             }
             loadBatch()
             return
         }
-        hunk = nextOpen()
+        hunk = r.next
         loadFile()
     }
 
@@ -443,6 +422,27 @@ Kirigami.Page {
                     onTriggered: { notice.onUndo(); notice.text = "" }
                 }
                 Timer { id: noticeTimer; interval: 8000; onTriggered: notice.text = "" }
+            }
+
+            FailureMessage {
+                source: page.store
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.largeSpacing
+                Layout.bottomMargin: 0
+            }
+
+            // A failed run or a batch that was not saved stays visible while you review.
+            Kirigami.InlineMessage {
+                KanteMessageSkin { message: parent }
+                // The batch says it itself and stops when it is saved: once is enough.
+                readonly property bool twice: visible && page.store.failures.some(f => text.indexOf(f) >= 0)
+                onTwiceChanged: if (twice) Qt.callLater(() => page.store.failures = page.store.failures.filter(f => text.indexOf(f) < 0))
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.largeSpacing
+                Layout.bottomMargin: 0
+                visible: page.file !== null && page.batch !== null && !!page.batch.error
+                type: Kirigami.MessageType.Error
+                text: page.batch ? (page.batch.error || "") : ""
             }
 
             // Open questions of the AI come first, each answered right here (Ctrl+Enter sends).
@@ -840,6 +840,7 @@ Kirigami.Page {
 
     RejectDialog {
         id: rejectDialog
+        store: page.store
         onRejectHunk: (hunkIndex, reason, again, quick) => {
             const h = page.file.hunks[hunkIndex]
             page.decide(h.id, "rejected", reason)

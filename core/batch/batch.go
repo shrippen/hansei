@@ -117,7 +117,7 @@ type File struct {
 	Reasons   map[string]string   `json:"reasons,omitempty"` // hunk ID → your reason for rejecting
 	Status    FileStatus          `json:"status"`
 	Applied   time.Time           `json:"applied,omitempty"`
-	Journal   string              `json:"journal,omitempty"` // journal entry of the write
+	Journal   string              `json:"journal,omitempty"` // journal entry of the last write
 
 	diffKey string       // cache: base hash + version the diff below belongs to
 	diff    *diff.Result // cache, read-only once built
@@ -171,11 +171,14 @@ const (
 
 // Batch is a group of proposals on one topic.
 type Batch struct {
+	Claims []string `json:"claims,omitempty"` // IDs of Andon's findings it works on
+
 	ID          string       `json:"id"`
 	Title       string       `json:"title"`
 	Topic       string       `json:"topic"`
 	Instruction string       `json:"instruction"`
 	Scope       []string     `json:"scope,omitempty"`
+	Sources     []string     `json:"sources"` // notes whose text the batch holds or the AI got; nil: unknown
 	Source      Source       `json:"source"`
 	Provider    string       `json:"provider,omitempty"`
 	Status      Status       `json:"status"`
@@ -192,6 +195,8 @@ type Batch struct {
 	ImportDir   string       `json:"importDir,omitempty"`
 	Found       []Found      `json:"found,omitempty"`
 	Rule        string       `json:"rule,omitempty"` // rule ID for batches built from findings
+
+	SaveError error `json:"-"` // why the last save failed; nil once a save worked
 }
 
 // NewID returns a sortable unique ID, e.g. "20260927-1412-3fa9".

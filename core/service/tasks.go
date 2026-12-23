@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
-	"sort"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -32,6 +32,12 @@ const (
 
 // Task starts an AI run that builds a new batch. It returns at once; progress arrives as events.
 func (s *Service) Task(in TaskInput) (BatchSummary, error) {
+	return s.task(in, batch.Batch{Source: batch.SourceAI, Sources: []string{}})
+}
+
+// task is Task for a batch with a known origin: b brings the source and, if known, title,
+// topic and rule. They are part of the first save.
+func (s *Service) task(in TaskInput, origin batch.Batch) (BatchSummary, error) {
 	instruction := strings.TrimSpace(in.Instruction)
 	if instruction == "" {
 		return BatchSummary{}, errors.New("empty task")
@@ -44,10 +50,17 @@ func (s *Service) Task(in TaskInput) (BatchSummary, error) {
 	if err != nil {
 		return BatchSummary{}, err
 	}
+	if err := s.withinLimit(prov); err != nil {
+		return BatchSummary{}, err
+	}
 
 	now := s.opts.Now()
-	b := &batch.Batch{ID: batch.NewID(), Title: shortTitle(instruction), Instruction: instruction, Scope: scope,
-		Source: batch.SourceAI, Provider: prov.Name(), Status: batch.StatusWorking, Created: now, Updated: now}
+	b := &origin
+	b.ID, b.Instruction, b.Scope, b.Provider = batch.NewID(), instruction, scope, prov.Name()
+	b.Status, b.Created, b.Updated = batch.StatusWorking, now, now
+	if b.Title == "" {
+		b.Title = shortTitle(instruction)
+	}
 	s.store.Lock()
 	err = s.store.Put(b)
 	sum := s.summary(b)
@@ -66,7 +79,7 @@ func (s *Service) Task(in TaskInput) (BatchSummary, error) {
 		} else {
 			out, err = agent.Create(ctx, s.env(prov, b.ID), instruction, scope)
 		}
-		s.finishCreate(b.ID, prov, out, err)
+		s.finishCreate(b.ID, prov, out, stopReason(ctx, err))
 	})
 	return sum, nil
 }
@@ -120,9 +133,7 @@ func (s *Service) progress(id string, prov llm.Provider, e llm.Event) {
 		s.store.Unlock()
 		live.In += e.Usage.In
 		live.Out += e.Usage.Out
-		if pc := s.priceOf(prov); pc != nil {
-			live.Cost += (float64(e.Usage.In)*pc.PriceIn + float64(e.Usage.Out)*pc.PriceOut) / perMillion
-		}
+		live.Cost += s.watchCost(id, prov, e.Usage)
 		raw, _ := json.Marshal(live)
 		s.publish(Event{Kind: EventUsage, Batch: id, Text: string(raw)})
 	case llm.EventTool:
@@ -146,7 +157,7 @@ func (s *Service) progress(id string, prov llm.Provider, e llm.Event) {
 
 // start runs fn in the background and tracks it for Close and Cancel.
 func (s *Service) start(id string, fn func(ctx context.Context)) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancelCause(context.Background())
 	s.runMu.Lock()
 	s.running[id] = cancel
 	s.runMu.Unlock()
@@ -157,7 +168,7 @@ func (s *Service) start(id string, fn func(ctx context.Context)) {
 			s.runMu.Lock()
 			delete(s.running, id)
 			s.runMu.Unlock()
-			cancel()
+			cancel(nil)
 			s.publish(Event{Kind: EventBatch, Batch: id})
 		}()
 		fn(ctx)
@@ -165,26 +176,29 @@ func (s *Service) start(id string, fn func(ctx context.Context)) {
 }
 
 // Cancel stops a running AI task of a batch.
-func (s *Service) Cancel(id string) { s.cancel(id) }
+func (s *Service) Cancel(id string) error { s.cancel(id, nil); return nil }
 
-func (s *Service) cancel(id string) {
+// cancel stops a run; cause is what the batch shows as its error, nil for a stop by hand.
+func (s *Service) cancel(id string, cause error) {
 	s.runMu.Lock()
 	cancel, ok := s.running[id]
 	s.runMu.Unlock()
 	if ok {
-		cancel()
+		cancel(cause)
 	}
 }
 
 // finishCreate stores the outcome of a create run.
 func (s *Service) finishCreate(id string, prov llm.Provider, out agent.Outcome, runErr error) {
+	cost := s.recordCost(id, prov, out.Usage) // also for a batch deleted meanwhile
 	s.store.Lock()
 	defer s.store.Unlock()
 	b, err := s.store.Get(id)
 	if err != nil {
 		return
 	}
-	s.addUsage(b, prov, out.Usage)
+	addUsage(b, out.Usage, cost)
+	addSources(b, out.Sources)
 	b.Progress = ""
 	b.Updated = s.opts.Now()
 	if out.Title != "" {
@@ -210,55 +224,59 @@ func (s *Service) finishCreate(id string, prov llm.Provider, out agent.Outcome, 
 			b.Error = i18n.T(s.lang, "failed", runErr.Error())
 		}
 	}
-	_ = s.store.Save(b)
+	s.raise(s.save(b))
 	s.publish(Event{Kind: EventBatch, Batch: b.ID})
 }
 
 // addProposals turns proposals into files/versions of the batch. A proposal without line
 // changes (e.g. only the final newline differs) adds nothing; if a revision drops every change
-// of a file, the file is skipped, so it never blocks the batch.
+// of a file, the file is skipped, so it never blocks the batch. A written note opens again for
+// what comes on top of it, e.g. your answer to a question; a rejected one stays rejected.
 func (s *Service) addProposals(b *batch.Batch, props []agent.Proposal, author batch.Author, note string) {
 	for _, p := range props {
 		f, ok := b.File(p.Path)
 		changed := diff.Compare(p.Base, p.Content).Changed()
 		if ok && !changed && f.Status == batch.FileOpen {
-			f.Status = batch.FileSkipped
+			f.Status = s.settled(f)
 			continue
 		}
 		if !changed {
 			continue
 		}
+		if p.Exists {
+			addSources(b, []string{p.Path})
+		}
 		if !ok {
 			f = &batch.File{Path: p.Path, Base: p.Base, BaseHash: vault.Hash(p.Base), Exists: p.Exists, Status: batch.FileOpen, Decisions: map[string]batch.Decision{}}
 			b.Files = append(b.Files, f)
 		}
+		if f.Status == batch.FileApplied {
+			f.Base, f.BaseHash, f.Exists, f.Status = p.Base, vault.Hash(p.Base), p.Exists, batch.FileOpen
+			f.Decisions, f.Reasons = map[string]batch.Decision{}, nil
+		}
 		if f.Status != batch.FileOpen {
-			continue // a finished file is not reopened by a revision
+			continue
 		}
 		f.Summary = p.Summary
 		f.AddVersion(batch.Version{Content: p.Content, Author: author, Note: note, Changes: p.Changes, Created: s.opts.Now()})
 	}
 }
 
-func (s *Service) addUsage(b *batch.Batch, prov llm.Provider, u llm.Usage) {
-	b.Usage.In += u.In
-	b.Usage.Out += u.Out
-	if pc := s.priceOf(prov); pc != nil {
-		b.Usage.Cost += (float64(u.In)*pc.PriceIn + float64(u.Out)*pc.PriceOut) / perMillion
+// addSources keeps whose text the batch holds or the AI got. A new slice: a running round holds a copy.
+// Unknown sources stay unknown.
+func addSources(b *batch.Batch, paths []string) {
+	if b.Sources == nil {
+		return
 	}
+	all := append(append([]string{}, b.Sources...), paths...)
+	slices.Sort(all)
+	b.Sources = slices.Compact(all)
 }
 
-// priceOf returns the configured provider with its prices, or nil.
-func (s *Service) priceOf(prov llm.Provider) *config.Provider {
-	if prov == nil {
-		return nil
-	}
-	s.cfgMu.Lock()
-	defer s.cfgMu.Unlock()
-	if pc, ok := s.cfg.ProviderByName(prov.Name()); ok {
-		return &pc
-	}
-	return nil
+func addUsage(b *batch.Batch, u llm.Usage, cost float64) {
+	b.Usage.In += u.In
+	b.Usage.Out += u.Out
+	b.Usage.Cost += cost
 }
 
 // Feedback stores your message and lets the AI revise the batch.
@@ -280,10 +298,15 @@ func (s *Service) Feedback(in FeedbackInput) (batch.Message, error) {
 		s.store.Unlock()
 		return batch.Message{}, ErrRunning
 	}
+	if err := s.barred(b); err != nil {
+		s.store.Unlock()
+		return batch.Message{}, err
+	}
 	scope := batch.Scope(in.Scope)
 	if scope == "" {
 		scope = batch.ScopeBatch
 	}
+	before := copyBatch(b)
 	msg := b.AddMessage(batch.Message{Role: batch.AuthorUser, Text: text, Scope: scope, Path: in.Path, Hunk: in.Hunk,
 		Quick: in.Quick, Remember: in.Remember, Created: s.opts.Now()})
 	b.Revising = true
@@ -291,7 +314,8 @@ func (s *Service) Feedback(in FeedbackInput) (batch.Message, error) {
 		b.Status = batch.StatusReview
 	}
 	s.suggestFromRepeats(b, msg)
-	if err := s.store.Save(b); err != nil {
+	if err := s.save(b); err != nil {
+		*b = *before // no run starts, so nothing may wait for one
 		s.store.Unlock()
 		return msg, err
 	}
@@ -300,19 +324,39 @@ func (s *Service) Feedback(in FeedbackInput) (batch.Message, error) {
 	s.publish(Event{Kind: EventBatch, Batch: b.ID})
 
 	prov, err := s.provider(b.Provider)
+	if err == nil {
+		err = s.withinLimit(prov)
+	}
 	if err != nil {
 		s.endRevision(b.ID, nil, agent.Outcome{}, err)
 		return msg, err
 	}
 	s.start(b.ID, func(ctx context.Context) {
 		out, err := agent.Revise(ctx, s.env(prov, b.ID), snapshot, msg)
-		s.endRevision(b.ID, prov, out, err)
+		s.endRevision(b.ID, prov, out, stopReason(ctx, err))
 	})
 
 	if in.Remember {
-		_, _ = s.RuleBatch(b.ID, text)
+		_, err := s.RuleBatch(b.ID, text)
+		s.raise(err)
 	}
 	return msg, nil
+}
+
+// barred is the error for a batch that must not go to its provider (any more).
+func (s *Service) barred(b *batch.Batch) error {
+	prov, err := s.provider(b.Provider)
+	if err != nil {
+		return nil // nothing can be sent; the run reports it
+	}
+	note, barred := agent.Barred(s.env(prov, b.ID), b)
+	if !barred {
+		return nil
+	}
+	if note == "" {
+		return errors.New(i18n.T(s.lang, "barredUnknown"))
+	}
+	return errors.New(i18n.T(s.lang, "barred", note))
 }
 
 // Regenerate asks for a new proposal for one hunk (or the whole file if hunk is empty).
@@ -326,15 +370,15 @@ func (s *Service) Regenerate(id, path, hunk string) (batch.Message, error) {
 
 // endRevision stores the outcome of a revision run.
 func (s *Service) endRevision(id string, prov llm.Provider, out agent.Outcome, runErr error) {
+	cost := s.recordCost(id, prov, out.Usage) // also for a batch deleted meanwhile
 	s.store.Lock()
 	defer s.store.Unlock()
 	b, err := s.store.Get(id)
 	if err != nil {
 		return
 	}
-	if prov != nil {
-		s.addUsage(b, prov, out.Usage)
-	}
+	addUsage(b, out.Usage, cost)
+	addSources(b, out.Sources)
 	b.Revising, b.Progress, b.Error = false, "", ""
 	b.Updated = s.opts.Now()
 	before := versionCounts(b)
@@ -359,7 +403,7 @@ func (s *Service) endRevision(id string, prov llm.Provider, out agent.Outcome, r
 	if s.finished(b) {
 		b.Status = batch.StatusDone
 	}
-	_ = s.store.Save(b)
+	s.raise(s.save(b))
 	s.publish(Event{Kind: EventBatch, Batch: b.ID})
 }
 
@@ -435,6 +479,7 @@ func (s *Service) Suggestion(id, sid string, accept bool) (BatchSummary, error) 
 		return BatchSummary{}, err
 	}
 	var text string
+	before := copyBatch(b)
 	for i := range b.Suggestions {
 		if b.Suggestions[i].ID != sid {
 			continue
@@ -445,16 +490,42 @@ func (s *Service) Suggestion(id, sid string, accept bool) (BatchSummary, error) 
 			b.Suggestions[i].Status = batch.SuggestionAccepted
 		}
 	}
-	_ = s.store.Save(b)
-	s.store.Unlock()
 	if text == "" {
+		s.store.Unlock()
 		return BatchSummary{}, errors.New("unknown suggestion")
+	}
+	if err = s.save(b); err != nil {
+		*b = *before // still open: it can be tried again
+	}
+	s.store.Unlock()
+	if err != nil {
+		return BatchSummary{}, err
 	}
 	if !accept {
 		s.publish(Event{Kind: EventBatch, Batch: id})
 		return BatchSummary{}, nil
 	}
-	return s.RuleBatch(id, text)
+	sum, err := s.RuleBatch(id, text)
+	if err != nil {
+		s.reopenSuggestion(id, sid)
+	}
+	return sum, err
+}
+
+// reopenSuggestion offers a rule again whose run did not start, e.g. at the monthly limit.
+func (s *Service) reopenSuggestion(id, sid string) {
+	s.store.Lock()
+	defer s.store.Unlock()
+	b, err := s.store.Get(id)
+	if err != nil {
+		return
+	}
+	for i := range b.Suggestions {
+		if b.Suggestions[i].ID == sid {
+			b.Suggestions[i].Status = batch.SuggestionOpen
+		}
+	}
+	s.raise(s.save(b))
 }
 
 // RuleBatch lets the AI add a convention to the rulebook of the batch's folder, as its own batch.
@@ -463,7 +534,12 @@ func (s *Service) RuleBatch(fromBatch, text string) (BatchSummary, error) {
 	b, err := s.store.Get(fromBatch)
 	scope := []string(nil)
 	provider := ""
+	var sources []string
 	if err == nil {
+		err = s.barred(b)
+	}
+	if err == nil {
+		sources = drawn(b)
 		scope, provider = b.Scope, b.Provider
 		if len(scope) == 0 && len(b.Files) > 0 {
 			scope = []string{path.Dir(b.Files[0].Path)}
@@ -478,18 +554,21 @@ func (s *Service) RuleBatch(fromBatch, text string) (BatchSummary, error) {
 	if file == "" {
 		return BatchSummary{}, errors.New(i18n.T(s.lang, "noRulebook"))
 	}
-	sum, err := s.Task(TaskInput{Instruction: i18n.T(s.lang, "ruleTask", file, text), Scope: []string{path.Dir(file)}, Provider: provider})
-	if err != nil {
-		return sum, err
+	return s.task(TaskInput{Instruction: i18n.T(s.lang, "ruleTask", file, text), Scope: []string{path.Dir(file)}, Provider: provider},
+		batch.Batch{Source: batch.SourceRule, Title: i18n.T(s.lang, "ruleTitle"), Topic: "Regeln", Sources: sources})
+}
+
+// drawn is what a rule from this batch may quote: all it read and its own notes, also those
+// not written yet: they may be later. Unknown stays unknown.
+func drawn(b *batch.Batch) []string {
+	if b.Sources == nil {
+		return nil
 	}
-	s.store.Lock()
-	if nb, err := s.store.Get(sum.ID); err == nil {
-		nb.Source, nb.Title, nb.Topic = batch.SourceRule, i18n.T(s.lang, "ruleTitle"), "Regeln"
-		_ = s.store.Save(nb)
-		sum = s.summary(nb)
+	out := append([]string{}, b.Sources...)
+	for _, f := range b.Files {
+		out = append(out, f.Path)
 	}
-	s.store.Unlock()
-	return sum, nil
+	return out
 }
 
 // ruleFile picks the first editable rulebook note for the folders.
@@ -518,7 +597,7 @@ func (s *Service) Estimate(in TaskInput) (Estimate, error) {
 	if err != nil {
 		return Estimate{}, err
 	}
-	book := rules.Rulebook(s.vault, s.cfg, scope)
+	book := rules.Rulebook(s.vault, s.cfg, scope, agent.ReaderOf(prov))
 	chars := promptOverhead*charsPerToken + len(book.Text) + len(in.Instruction)
 	est := Estimate{Local: prov.Local()}
 	for _, n := range s.vault.Notes() {
@@ -552,207 +631,6 @@ func inFolders(p string, scope, fallback []string) bool {
 	return false
 }
 
-// Findings runs the checks (cached for a few seconds).
-func (s *Service) Findings(refresh bool) FindingsView {
-	s.rescan(refresh)
-	s.repMu.Lock()
-	if s.report == nil || refresh || s.opts.Now().Sub(s.report.Checked) > findingsKeep {
-		rep := rules.Check(s.vault, s.cfg, s.opts.Now())
-		s.report = &rep
-		_ = s.stats.Conformity(s.opts.Now(), rep.Conformity)
-	}
-	rep := *s.report
-	s.repMu.Unlock()
-
-	fv := FindingsView{Report: rep, Titles: s.ruleTitles(), Open: map[string]string{}}
-	if fv.Findings == nil {
-		fv.Findings = []rules.Finding{}
-	}
-	if fv.Summary == nil {
-		fv.Summary = []rules.Summary{}
-	}
-	s.store.Lock()
-	for _, b := range s.store.All() {
-		if b.Rule != "" && b.Status != batch.StatusDone && b.Status != batch.StatusFailed {
-			fv.Open[b.Rule] = b.ID
-		}
-	}
-	s.store.Unlock()
-	return fv
-}
-
-func (s *Service) ruleTitles() map[string]string {
-	out := map[string]string{}
-	for _, id := range rules.Order {
-		out[string(id)] = i18n.T(s.lang, "rule."+string(id))
-	}
-	return out
-}
-
-// FromFinding builds a batch for all findings of one rule: code names with a known
-// replacement are fixed without AI, everything else goes to the AI.
-func (s *Service) FromFinding(rule string, provider string) (BatchSummary, error) {
-	rep := s.Findings(true)
-	var found []rules.Finding
-	for _, f := range rep.Findings {
-		if string(f.Rule) == rule {
-			found = append(found, f)
-		}
-	}
-	if len(found) == 0 {
-		return BatchSummary{}, fmt.Errorf("no findings for %s", rule)
-	}
-	if rules.ID(rule) == rules.Codename {
-		if sum, ok, err := s.codenameBatch(found); ok || err != nil {
-			return sum, err
-		}
-	}
-
-	paths := map[string]bool{}
-	var list strings.Builder
-	for _, f := range found {
-		fmt.Fprintf(&list, "- %s:%d %s %s\n", f.Path, f.Line, f.Detail, f.Excerpt)
-		paths[path.Dir(f.Path)] = true
-	}
-	var scope []string
-	for p := range paths {
-		scope = append(scope, p)
-	}
-	sort.Strings(scope)
-	sum, err := s.Task(TaskInput{Instruction: i18n.T(s.lang, "findingTask", i18n.T(s.lang, "rule."+rule), list.String()), Scope: scope, Provider: provider})
-	if err != nil {
-		return sum, err
-	}
-	s.store.Lock()
-	if b, err := s.store.Get(sum.ID); err == nil {
-		b.Rule, b.Topic = rule, i18n.T(s.lang, "rule."+rule)
-		_ = s.store.Save(b)
-		sum = s.summary(b)
-	}
-	s.store.Unlock()
-	return sum, nil
-}
-
-// codenameBatch replaces code names that have a configured replacement. ok=false if none has one.
-func (s *Service) codenameBatch(found []rules.Finding) (BatchSummary, bool, error) {
-	byPath := map[string]bool{}
-	for _, f := range found {
-		byPath[f.Path] = true
-	}
-	now := s.opts.Now()
-	b := &batch.Batch{ID: batch.NewID(), Title: i18n.T(s.lang, "codenameTitle"), Topic: i18n.T(s.lang, "rule.codename"),
-		Source: batch.SourceRules, Rule: string(rules.Codename), Status: batch.StatusReview, Created: now, Updated: now,
-		Summary: i18n.T(s.lang, "codenameSummary")}
-
-	paths := make([]string, 0, len(byPath))
-	for p := range byPath {
-		paths = append(paths, p)
-	}
-	sort.Strings(paths)
-	for _, p := range paths {
-		if len(b.Files) >= s.cfg.MaxBatchFiles {
-			break
-		}
-		content, exists, err := s.vault.Read(p)
-		if err != nil || !exists {
-			continue
-		}
-		out, changes := s.replaceCodenames(content)
-		if out == content {
-			continue
-		}
-		s.addProposals(b, []agent.Proposal{{Path: p, Content: out, Base: content, Exists: true, Changes: changes}}, batch.AuthorRules, "")
-	}
-	if len(b.Files) == 0 {
-		return BatchSummary{}, false, nil
-	}
-	s.store.Lock()
-	defer s.store.Unlock()
-	if err := s.store.Put(b); err != nil {
-		return BatchSummary{}, true, err
-	}
-	s.publish(Event{Kind: EventBatch, Batch: b.ID})
-	return s.summary(b), true, nil
-}
-
-func (s *Service) replaceCodenames(content string) (string, []batch.Change) {
-	var changes []batch.Change
-	olds := make([]string, 0, len(s.cfg.Checks.Codenames))
-	for old := range s.cfg.Checks.Codenames {
-		olds = append(olds, old)
-	}
-	sort.Strings(olds)
-	for _, old := range olds {
-		repl := s.cfg.Checks.Codenames[old]
-		if repl == "" {
-			continue
-		}
-		re := rules.WordRe(old)
-		if !re.MatchString(content) {
-			continue
-		}
-		content = rules.OutsideLinks(content, func(part string) string {
-			return re.ReplaceAllString(part, "${1}"+strings.ReplaceAll(repl, "$", "$$")+"${2}")
-		})
-		changes = append(changes, batch.Change{Before: old, After: repl, Reason: i18n.T(s.lang, "codenameReason", old, repl), Rule: "codename"})
-	}
-	return content, changes
-}
-
-// Import reads new folders from the old review-queue/.
-func (s *Service) Import() (int, error) {
-	if s.cfg.ImportQueue == "" {
-		return 0, nil
-	}
-	s.store.Lock()
-	defer s.store.Unlock()
-	known := map[string]bool{}
-	for _, b := range s.store.All() {
-		if b.ImportDir != "" {
-			known[b.ImportDir] = true
-		}
-	}
-	found, err := batch.LegacyBatches(s.cfg.ImportQueue, s.vault.Read, known)
-	if err != nil {
-		return 0, err
-	}
-	for _, b := range found {
-		b.Summary = i18n.T(s.lang, "importSummary")
-		if err := s.store.Put(b); err != nil {
-			return 0, err
-		}
-		s.publish(Event{Kind: EventBatch, Batch: b.ID})
-	}
-	return len(found), nil
-}
-
-// Home returns the start page data.
-func (s *Service) Home() HomeView {
-	fv := s.Findings(false)
-	h := HomeView{Findings: fv.Summary, Titles: fv.Titles, Notes: fv.Notes, Open: fv.Open, Checked: fv.Checked}
-	h.Stats = s.stats.Summary(s.opts.Now(), fv.Conformity)
-	if h.Stats.Spark == nil {
-		h.Stats.Spark, h.Stats.SparkDays = []float64{}, []string{}
-	}
-
-	s.store.Lock()
-	defer s.store.Unlock()
-	for _, b := range s.store.All() {
-		col := b.Column()
-		if col != batch.ColumnReview && col != batch.ColumnFeedback {
-			continue
-		}
-		h.Waiting++
-		c := b.Counts()
-		h.WaitingHunks += c.Hunks - c.Accepted - c.Rejected
-		if h.Next == nil && col == batch.ColumnReview {
-			sum := s.summary(b)
-			h.Next = &sum
-		}
-	}
-	return h
-}
-
 // copyBatch makes a snapshot for an AI run, so the run never races with your decisions.
 func copyBatch(b *batch.Batch) *batch.Batch {
 	c := *b
@@ -771,6 +649,7 @@ func copyBatch(b *batch.Batch) *batch.Batch {
 		c.Files[i] = &fc
 	}
 	c.Thread = append([]batch.Message(nil), b.Thread...)
+	c.Suggestions = append([]batch.Suggestion(nil), b.Suggestions...)
 	return &c
 }
 

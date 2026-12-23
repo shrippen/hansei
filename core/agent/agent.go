@@ -50,6 +50,7 @@ type Outcome struct {
 	Proposals []Proposal
 	Questions []string
 	Found     []Found
+	Sources   []string // notes whose text the model got through a tool
 	Usage     llm.Usage
 }
 
@@ -88,10 +89,24 @@ func Revise(ctx context.Context, env Env, b *batch.Batch, feedback batch.Message
 	r := newRun(env, b.Scope, b)
 	var state strings.Builder
 	for _, f := range b.Files {
-		r.read[f.Path] = f.Base
-		r.exists[f.Path] = f.Exists
-		fmt.Fprintf(&state, "<file path=%q status=%q>\n<proposed_content>\n%s\n</proposed_content>\n<decisions>\n%s</decisions>\n</file>\n",
-			f.Path, f.Status, r.red.Redact(f.Latest().Content), decisions(f))
+		r.read[f.Path], r.exists[f.Path] = f.Base, f.Exists
+		if r.withheld(f.Path) {
+			fmt.Fprintf(&state, "<file path=%q status=%q>not for this model; leave it</file>\n", f.Path, f.Status)
+			continue
+		}
+		tag, content := "proposed_content", f.Latest().Content
+		if f.Status == batch.FileApplied {
+			// Already in the vault: what comes now builds on the note as it is.
+			current, exists, err := env.Vault.Read(f.Path)
+			if err != nil {
+				return Outcome{}, err
+			}
+			r.read[f.Path], r.exists[f.Path] = current, exists
+			r.source(f.Path)
+			tag, content = "current_note", current
+		}
+		fmt.Fprintf(&state, "<file path=%q status=%q>\n<%s>\n%s\n</%s>\n<decisions>\n%s</decisions>\n</file>\n",
+			f.Path, f.Status, tag, r.red.Redact(content), tag, decisions(f))
 	}
 	var thread strings.Builder
 	for _, m := range b.Thread {
@@ -102,12 +117,56 @@ func Revise(ctx context.Context, env Env, b *batch.Batch, feedback batch.Message
 	return r.run(ctx, prompt)
 }
 
+// Barred reports whether a batch must stay on this machine: a note whose text it holds is
+// blocked, for local models only or no longer at its place (it may be in such a folder now).
+// All the AI wrote may quote that note. It names the note, or none if the sources are unknown.
+//
+//	read A, B → proposal for C, question    B moves to a blocked folder → barred by B
+func Barred(env Env, b *batch.Batch) (string, bool) {
+	if env.Provider.Local() {
+		return "", false
+	}
+	if b.Sources == nil {
+		return "", true
+	}
+
+	r := newRun(env, b.Scope, b)
+	for _, p := range b.Sources {
+		if r.withheld(p) || r.gone(p) {
+			return p, true
+		}
+	}
+	for _, f := range b.Files { // a new note is not a source, but its folder and place count too
+		if r.withheld(f.Path) || f.Journal != "" && r.gone(f.Path) {
+			return f.Path, true
+		}
+	}
+	return "", false
+}
+
+// gone reports whether a note is no longer at its path.
+func (r *run) gone(p string) bool {
+	_, exists, err := r.env.Vault.Read(p)
+	return err != nil || !exists
+}
+
+// ReaderOf says which rule notes the provider may get.
+func ReaderOf(p llm.Provider) rules.Reader {
+	if p.Local() {
+		return rules.LocalModel
+	}
+	return rules.ExternalModel
+}
+
 // run executes the model with the tools and collects the outcome.
 func (r *run) run(ctx context.Context, prompt string) (Outcome, error) {
 	if r.env.Provider == nil {
 		return Outcome{}, ErrNoProvider
 	}
-	book := rules.Rulebook(r.env.Vault, r.env.Config, r.scope)
+	book := rules.Rulebook(r.env.Vault, r.env.Config, r.scope, ReaderOf(r.env.Provider))
+	for _, f := range book.Files {
+		r.source(f)
+	}
 	system := systemPrompt + "\n\n" + book.Text
 
 	res, err := r.env.Provider.Run(ctx, llm.Request{

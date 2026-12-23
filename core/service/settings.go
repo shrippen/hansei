@@ -2,14 +2,12 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"os"
 	"path"
-	"path/filepath"
 	"strings"
 	"time"
 
-	"git.arianw.de/shrippen/hansei/core/batch"
 	"git.arianw.de/shrippen/hansei/core/config"
 	"git.arianw.de/shrippen/hansei/core/i18n"
 	"git.arianw.de/shrippen/hansei/core/llm"
@@ -23,10 +21,11 @@ const (
 )
 
 // Settings returns the editable settings with the top-level folders of the vault.
-func (s *Service) Settings() SettingsView {
+func (s *Service) Settings() (SettingsView, error) {
 	sv := SettingsView{Vault: s.cfg.Vault, Allow: s.cfg.Allow, Block: s.cfg.Block, LocalOnly: s.cfg.LocalOnly,
 		Provider: s.cfg.Provider, Providers: s.providerViews(), Style: string(s.cfg.Style),
-		MaxBatchFiles: s.cfg.MaxBatchFiles, ReviewDays: s.cfg.Checks.ReviewDays, ReviewField: s.cfg.Checks.ReviewField,
+		MaxBatchFiles: s.cfg.MaxBatchFiles, ReviewDays: s.cfg.Checks.ReviewDays, ReviewField: s.cfg.Checks.ReviewField, MonthLimit: s.cfg.MonthLimit,
+		UpdateCheck: !s.cfg.NoUpdateCheck, UpdateOffered: s.updateOffered(),
 		Codenames: s.cfg.Checks.Codenames, Required: s.cfg.Checks.Required, Rulebooks: s.cfg.Rulebooks,
 		DefaultRules: s.cfg.DefaultRules, Path: s.cfg.Path()}
 	if sv.Codenames == nil {
@@ -38,85 +37,81 @@ func (s *Service) Settings() SettingsView {
 	if sv.Rulebooks == nil {
 		sv.Rulebooks = []config.Rulebook{}
 	}
-	sv.Folders = s.folderTree("", 0)
-	return sv
+	sv.Folders = s.folderTree()
+	return sv, nil
 }
 
-// folderTree lists folders up to folderDepth levels. Blocked folders appear, but nothing
-// below them is read, not even their sub folder names.
-func (s *Service) folderTree(parent string, depth int) []FolderView {
-	if depth >= folderDepth {
-		return nil
-	}
-	entries, err := os.ReadDir(filepath.Join(s.cfg.Vault, filepath.FromSlash(parent)))
-	if err != nil {
-		return nil
-	}
+// folderTree is the folder list of the vault with the rulebooks that apply to each folder.
+func (s *Service) folderTree() []FolderView {
 	var out []FolderView
-	for _, e := range entries {
-		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
-			continue
-		}
-		rel := strings.TrimPrefix(parent+"/"+e.Name(), "/")
-		probe := rel + "/x.md"
-		fv := FolderView{Name: e.Name(), Path: rel, Depth: depth, Blocked: s.vault.Blocked(probe), LocalOnly: s.vault.LocalOnly(probe)}
-		fv.Allowed = !fv.Blocked && s.vault.Allowed(probe)
-		if fv.Allowed {
-			fv.Rulebook = s.cfg.RulebookFiles(rel)
+	for _, f := range s.vault.Folders(folderDepth) {
+		fv := FolderView{Name: path.Base(f.Path), Path: f.Path, Depth: strings.Count(f.Path, "/"),
+			Allowed: f.Allowed, Blocked: f.Blocked, LocalOnly: f.LocalOnly}
+		if f.Allowed {
+			fv.Rulebook = s.cfg.RulebookFiles(f.Path)
 		}
 		out = append(out, fv)
-		if !fv.Blocked {
-			out = append(out, s.folderTree(rel, depth+1)...)
-		}
 	}
 	return out
 }
 
+// apply sets what the patch names in c; everything else stays.
+func (p SettingsPatch) apply(c *config.Config) {
+	set(&c.Allow, p.Allow)
+	set(&c.Block, p.Block)
+	set(&c.LocalOnly, p.LocalOnly)
+	set(&c.Provider, p.Provider)
+	set(&c.Checks.Codenames, p.Codenames)
+	set(&c.Checks.Required, p.Required)
+	set(&c.Checks.ReviewDays, p.ReviewDays)
+	set(&c.MonthLimit, p.MonthLimit)
+	if p.UpdateCheck != nil {
+		c.NoUpdateCheck = !*p.UpdateCheck
+	}
+	set(&c.Rulebooks, p.Rulebooks)
+
+	if p.Style != nil {
+		c.Style = config.Style(*p.Style)
+	}
+	if p.Providers == nil {
+		return
+	}
+	c.Providers = nil
+	for _, pv := range *p.Providers {
+		c.Providers = append(c.Providers, config.Provider{Name: strings.TrimSpace(pv.Name), Kind: config.ProviderKind(pv.Kind),
+			Model: pv.Model, BaseURL: pv.BaseURL, Fallback: pv.Fallback, Local: pv.Local, PriceIn: pv.PriceIn, PriceOut: pv.PriceOut, Currency: pv.Currency})
+	}
+}
+
+// set copies a value the patch names; nil means "not changed".
+func set[T any](to, from *T) {
+	if from != nil {
+		*to = *from
+	}
+}
+
+// storedConfig reads the settings file again, so that values no front end can change survive.
+// Before the first save there is no file: then a copy of the running settings. A file that
+// cannot be read is an error, or saving would overwrite it.
+func (s *Service) storedConfig() (*config.Config, error) {
+	c, err := config.Load(s.cfg.Path())
+	if errors.Is(err, config.ErrNoConfig) {
+		running := *s.cfg
+		return &running, nil
+	}
+	if c == nil {
+		return nil, err
+	}
+	return c, nil // an invalid value may be what the patch repairs; SetSettings validates after it
+}
+
 // SetSettings changes and saves settings. Blocking always wins over allowing.
 func (s *Service) SetSettings(p SettingsPatch) (SettingsView, error) {
-	next := *s.cfg
-	if p.Allow != nil {
-		next.Allow = *p.Allow
+	reload, err := s.storedConfig()
+	if err != nil {
+		return SettingsView{}, err
 	}
-	if p.Block != nil {
-		next.Block = *p.Block
-	}
-	if p.LocalOnly != nil {
-		next.LocalOnly = *p.LocalOnly
-	}
-	if p.Style != nil {
-		next.Style = config.Style(*p.Style)
-	}
-	if p.Codenames != nil {
-		next.Checks.Codenames = *p.Codenames
-	}
-	if p.Required != nil {
-		next.Checks.Required = *p.Required
-	}
-	if p.ReviewDays != nil {
-		next.Checks.ReviewDays = *p.ReviewDays
-	}
-	if p.Rulebooks != nil {
-		next.Rulebooks = *p.Rulebooks
-	}
-	if p.Provider != nil {
-		next.Provider = *p.Provider
-	}
-	if p.Providers != nil {
-		next.Providers = nil
-		for _, pv := range *p.Providers {
-			next.Providers = append(next.Providers, config.Provider{Name: strings.TrimSpace(pv.Name), Kind: config.ProviderKind(pv.Kind),
-				Model: pv.Model, BaseURL: pv.BaseURL, Fallback: pv.Fallback, Local: pv.Local, PriceIn: pv.PriceIn, PriceOut: pv.PriceOut, Currency: pv.Currency})
-		}
-	}
-	reload, _ := config.Load(s.cfg.Path()) // keep the file's path and fields the patch does not cover
-	if reload == nil {
-		reload = s.cfg
-	}
-	reload.Allow, reload.Block, reload.LocalOnly = next.Allow, next.Block, next.LocalOnly
-	reload.Style, reload.Provider, reload.Providers = next.Style, next.Provider, next.Providers
-	reload.Checks.Codenames, reload.Checks.Required, reload.Checks.ReviewDays = next.Checks.Codenames, next.Checks.Required, next.Checks.ReviewDays
-	reload.Rulebooks = next.Rulebooks
+	p.apply(reload)
 	if err := reload.Validate(); err != nil {
 		return SettingsView{}, err
 	}
@@ -146,7 +141,7 @@ func (s *Service) SetSettings(p SettingsPatch) (SettingsView, error) {
 	s.report = nil // checks may have changed
 	s.repMu.Unlock()
 	s.publish(Event{Kind: EventSettings})
-	return s.Settings(), nil
+	return s.Settings()
 }
 
 // CheckProvider sends a tiny request to a provider and lists its models, so a wrong key or a
@@ -222,7 +217,10 @@ func sectionOf(text, name string) (string, string) {
 
 // SetKey stores an API key for a provider in the keyring.
 func (s *Service) SetKey(provider, key string) error {
-	if _, ok := s.cfg.ProviderByName(provider); !ok {
+	if provider == config.AndonHookKey && key != "" && !config.IsWebURL(strings.TrimSpace(key)) {
+		return errors.New(i18n.T(s.lang, "andonHookForm"))
+	}
+	if _, ok := s.cfg.ProviderByName(provider); !ok && !config.AndonName(provider) {
 		return fmt.Errorf("provider %q is not configured", provider)
 	}
 	if err := secrets.Set(provider, strings.TrimSpace(key)); err != nil {
@@ -231,31 +229,15 @@ func (s *Service) SetKey(provider, key string) error {
 	s.provMu.Lock()
 	delete(s.providers, provider)
 	s.provMu.Unlock()
+	if provider == config.AndonKey {
+		s.docs.mu.Lock()
+		s.docs.view.Checked = time.Time{} // ask again at once
+		s.docs.mu.Unlock()
+	}
 	s.publish(Event{Kind: EventSettings})
+	if provider == config.AndonHookKey {
+		s.sender.changed.Store(true)
+		s.wakeAndon()
+	}
 	return nil
-}
-
-// writeStatusNote updates the optional status note that andon reads (via the vault sync).
-func (s *Service) writeStatusNote() {
-	if s.cfg.StatusNote == "" || !s.vault.Allowed(s.cfg.StatusNote) {
-		return
-	}
-	s.store.Lock()
-	var review, feedback, done int
-	for _, b := range s.store.All() {
-		switch b.Column() {
-		case batch.ColumnReview:
-			review++
-		case batch.ColumnFeedback:
-			feedback++
-		case batch.ColumnDone:
-			done++
-		}
-	}
-	s.store.Unlock()
-	rep := s.Findings(false)
-	var b strings.Builder
-	fmt.Fprintf(&b, "---\nhansei_review: %d\nhansei_feedback: %d\nhansei_done: %d\nhansei_conformity: %.2f\nhansei_updated: %s\n---\n# %s\n",
-		review, feedback, done, rep.Conformity, s.opts.Now().Format("2006-01-02T15:04:05Z07:00"), i18n.T(s.lang, "statusNoteTitle"))
-	_ = s.vault.Write(s.cfg.StatusNote, b.String())
 }

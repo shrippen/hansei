@@ -111,7 +111,7 @@ func TestTaskReviewUndo(t *testing.T) {
 	if !strings.Contains(string(raw), "siehe Vaultwarden: Nextcloud Admin") {
 		t.Fatalf("vault not written:\n%s", raw)
 	}
-	if j := s.Journal(0); len(j) != 1 || j[0].Added != 1 {
+	if j, _ := s.Journal(0); len(j) != 1 || j[0].Added != 1 {
 		t.Fatalf("journal = %+v", j)
 	}
 
@@ -187,11 +187,11 @@ func TestCodenameBatchWithoutAI(t *testing.T) {
 
 func TestFindingsAndHome(t *testing.T) {
 	s, _ := open(t)
-	f := s.Findings(true)
+	f, _ := s.Findings(true)
 	if f.Notes != 7 || f.Titles["secret"] != "Klartext-Secrets" {
 		t.Fatalf("findings %+v", f.Summary)
 	}
-	h := s.Home()
+	h, _ := s.Home()
 	if h.Notes != 7 || len(h.Findings) == 0 {
 		t.Fatalf("home %+v", h)
 	}
@@ -210,7 +210,7 @@ func TestImportLegacyQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	list := s.Batches()
+	list, _ := s.Batches()
 	if len(list) != 1 || list[0].Source != "import" || len(list[0].Files) != 1 {
 		t.Fatalf("import %+v", list)
 	}
@@ -290,7 +290,7 @@ func TestJournalDiffAndRuleSection(t *testing.T) {
 	if _, err := s.Decide(sum.ID, fv.Path, fv.Hunks[0].ID, "accepted", ""); err != nil {
 		t.Fatal(err)
 	}
-	j := s.Journal(1)
+	j, _ := s.Journal(1)
 	cmp, err := s.JournalDiff(j[0].ID)
 	if err != nil || len(cmp.Rows) == 0 {
 		t.Fatalf("journal diff %v %+v", err, cmp)
@@ -304,7 +304,8 @@ func TestJournalDiffAndRuleSection(t *testing.T) {
 func TestFolderTree(t *testing.T) {
 	s, _ := open(t)
 	var paths []string
-	for _, f := range s.Settings().Folders {
+	set, _ := s.Settings()
+	for _, f := range set.Folders {
 		paths = append(paths, f.Path)
 		if strings.HasPrefix(f.Path, "Tagebuch/") {
 			t.Errorf("listed a folder inside a blocked folder: %s", f.Path)

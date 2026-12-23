@@ -237,6 +237,14 @@ Kirigami.ApplicationWindow {
         }
     }
 
+    FailureMessage {
+        source: store
+        z: 10
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Kirigami.Units.largeSpacing }
+        // The review page has its action bar here and shows the error at the top.
+        here: root.current !== "review"
+    }
+
     Connections {
         target: Hansei
         function onProblemChanged() {
@@ -250,6 +258,7 @@ Kirigami.ApplicationWindow {
             if (!Hansei.connected) {
                 return
             }
+            store.failures = []
             store.refresh()
             if (pageStack.depth === 0 || root.current === "setup") {
                 root.show(root.current === "setup" ? "start" : root.current)

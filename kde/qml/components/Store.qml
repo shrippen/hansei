@@ -16,6 +16,7 @@ QtObject {
     property var progress: ({})   // batch id → last tool step of the AI
     property var aiText: ({})     // batch id → streamed answer text
     property var liveUsage: ({})  // batch id → token use while the AI works
+    property var failures: []     // errors, shown until they are closed
     property bool typing: false   // a text field has focus: single-letter shortcuts are off
 
     // Review selection survives page switches.
@@ -27,6 +28,7 @@ QtObject {
     readonly property string style: status.style || "system"
     readonly property string lang: status.lang || "en"
     readonly property var providers: status.providers || []
+    readonly property var reasons: status.reasons || []   // quick reasons; the core keeps the list
     readonly property var defaultProvider: {
         for (const p of providers) {
             if (p.default) {
@@ -45,15 +47,27 @@ QtObject {
         return n
     }
 
+    // Name of a quick reason, "" for one the core does not know.
+    function reasonLabel(code) {
+        const found = reasons.find(r => r.code === code)
+        return found ? found.label : ""
+    }
+
     signal batchChanged(string id)
     signal settingsChanged()
 
     property var _running: ({})
 
+    function fail(text) {
+        if (failures.indexOf(text) < 0) {
+            failures = failures.concat([text])
+        }
+    }
+
     function call(method, params, cb) {
         Hansei.call(method, params || {}, function (result, error) {
             if (error) {
-                applicationWindow().toast(error)
+                store.fail(error)
             }
             if (cb) {
                 cb(result, error)
@@ -115,7 +129,12 @@ QtObject {
         if (!usage || !usage.cost) {
             return ""
         }
-        return usage.cost.toLocaleString(Qt.locale(), "f", 2) + " " + (currency === "EUR" ? "€" : "$")
+        return amount(usage.cost, currency)
+    }
+
+    function amount(value, currency) {
+        const signs = { "": "$", USD: "$", EUR: "€" }
+        return value.toLocaleString(Qt.locale(), "f", 2) + " " + (signs[currency || ""] || currency)
     }
 
     // Token use of a batch, live while the AI works.
@@ -194,6 +213,9 @@ QtObject {
                 } else {
                     applicationWindow().toast(text)
                 }
+                break
+            case "error":
+                store.fail(text)
                 break
             case "settings":
                 store.refresh()

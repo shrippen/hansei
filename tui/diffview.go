@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -17,6 +18,9 @@ const (
 	fillerRune = "╱"
 )
 
+// noHeader is the line of a change that shares the header of another one.
+const noHeader = -1
+
 // piece is styled text of a known display width.
 type piece struct {
 	text  string
@@ -29,38 +33,18 @@ type piece struct {
 func (m *Model) renderDiff(f *service.FileView, rows []diff.Row, width int, withHeaders bool) ([]string, []int) {
 	var lines []string
 	hunkAt := make([]int, len(f.Hunks))
+	for i := range hunkAt {
+		hunkAt[i] = noHeader
+	}
 	half := (width - 1) / 2
 
-	// Decided changes fold to their header, with the context between folded neighbours.
-	prev := make([]int, len(rows))
-	next := make([]int, len(rows))
-	last := -1
-	for i, r := range rows {
-		if r.Kind == diff.RowHunk {
-			last = r.Hunk
-		}
-		prev[i] = last
-	}
-	last = -1
-	for i := len(rows) - 1; i >= 0; i-- {
-		if rows[i].Kind == diff.RowHunk {
-			last = rows[i].Hunk
-		}
-		next[i] = last
-	}
-	folded := func(i int, r diff.Row) bool {
-		if !withHeaders || r.Kind == diff.RowHunk {
-			return false
-		}
-		if r.Hunk >= 0 {
-			return m.collapsed(f, r.Hunk)
-		}
-		p, n := prev[i], next[i]
-		return (p >= 0 || n >= 0) && (p < 0 || m.collapsed(f, p)) && (n < 0 || m.collapsed(f, n))
+	hidden, group := []bool(nil), []int(nil)
+	if withHeaders {
+		hidden, group = m.foldRows(f)
 	}
 
 	for i, r := range rows {
-		if folded(i, r) {
+		if withHeaders && hidden[i] {
 			continue
 		}
 		switch r.Kind {
@@ -71,7 +55,7 @@ func (m *Model) renderDiff(f *service.FileView, rows []diff.Row, width int, with
 				hunkAt[r.Hunk] = len(lines)
 			}
 			if withHeaders && r.Hunk < len(f.Hunks) {
-				lines = append(lines, m.hunkHeader(f, r.Hunk, width)...)
+				lines = append(lines, m.hunkHeader(f, r.Hunk, group[r.Hunk], width)...)
 			}
 		default:
 			if f.Mode == string(diff.ModeUnified) {
@@ -89,8 +73,31 @@ func (m *Model) renderDiff(f *service.FileView, rows []diff.Row, width int, with
 	return lines, hunkAt
 }
 
-// hunkHeader is the bar above each hunk: number, heading, reason and state.
-func (m *Model) hunkHeader(f *service.FileView, i, width int) []string {
+// folded reports a change that shows only its header; the current one is always open.
+func (m *Model) folded(f *service.FileView, i int) bool { return f.Hunks[i].Folded && i != m.hunk }
+
+// foldRows applies the folds of the core to the current change: which rows are hidden, and
+// for how many neighbouring changes a header stands (0: it has none of its own).
+func (m *Model) foldRows(f *service.FileView) (hidden []bool, group []int) {
+	hidden, group = make([]bool, len(f.Rows)), make([]int, len(f.Hunks))
+	leader := 0
+	for i, r := range f.Rows {
+		open := func(h int) bool { return !m.folded(f, h) }
+		hidden[i] = len(f.Folds[i]) > 0 && !slices.ContainsFunc(f.Folds[i], open)
+		if r.Kind != diff.RowHunk {
+			continue
+		}
+		if !hidden[i] {
+			leader = r.Hunk
+		}
+		group[leader]++
+	}
+	return hidden, group
+}
+
+// hunkHeader is the bar above each hunk: number, heading, reason and state. Folded
+// neighbours with the same decision share one.
+func (m *Model) hunkHeader(f *service.FileView, i, group, width int) []string {
 	h := f.Hunks[i]
 	focused := i == m.hunk
 	mark := m.st.dim.Render("  ")
@@ -99,17 +106,24 @@ func (m *Model) hunkHeader(f *service.FileView, i, width int) []string {
 	}
 	state := m.stateChip(h.State)
 	title := m.st.strong.Render(m.t("hunk", i+1, len(f.Hunks)))
-	if h.Heading != "" {
+	if group > 1 {
+		title = m.st.strong.Render(m.t("hunkRange", i+1, i+group, len(f.Hunks)))
+	}
+	if h.Heading != "" && group == 1 {
 		title += m.st.dim.Render(" · " + h.Heading)
 	}
-	if h.Feedback > 0 {
-		title += m.st.chipInfo.Render(fmt.Sprintf(" · ◆%d", h.Feedback))
+	comments := h.Feedback
+	for k := i + 1; k < i+group; k++ {
+		comments += f.Hunks[k].Feedback // the header speaks for its folded neighbours too
+	}
+	if comments > 0 {
+		title += m.st.chipInfo.Render(fmt.Sprintf(" · ◆%d", comments))
 	}
 	head := mark + title
 	gap := width - lipgloss.Width(head) - lipgloss.Width(state)
 	out := []string{head + strings.Repeat(" ", max(1, gap)) + state}
 
-	if m.collapsed(f, i) {
+	if m.folded(f, i) {
 		return out
 	}
 	why := h.Reason

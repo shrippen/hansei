@@ -3,7 +3,7 @@
 //	hansei                      terminal UI (uses the daemon if one runs)
 //	hansei daemon               JSON-RPC service for the KDE app
 //	hansei init --vault PATH    write a first config
-//	hansei befunde [--json]     rule findings without AI
+//	hansei befunde [--json]     rule findings without AI, and those of Andon
 //	hansei auftrag TEXT         start an AI task (scriptable, e.g. from a timer)
 //	hansei batches [--json]     list batches
 //	hansei key set NAME         store an API key (read from stdin)
@@ -28,12 +28,15 @@ import (
 	"git.arianw.de/shrippen/hansei/core/i18n"
 	"git.arianw.de/shrippen/hansei/core/rpc"
 	"git.arianw.de/shrippen/hansei/core/service"
+	"git.arianw.de/shrippen/hansei/core/update"
 	"git.arianw.de/shrippen/hansei/internal/cli"
 	"git.arianw.de/shrippen/hansei/tui"
 )
 
 // version is set at build time (-ldflags "-X main.version=1.0.0").
 var version = "dev"
+
+const updateEnv = "HANSEI_UPDATE_CHECK"
 
 const (
 	idleCheck   = 30 * time.Second
@@ -89,10 +92,11 @@ func usage() {
   hansei                          terminal UI
   hansei daemon [--idle 10m]      service for the KDE app (socket ` + rpc.SocketPath() + `)
   hansei init --vault PATH [--allow IT] [--block Diary,…]
-  hansei befunde [--json]         rule findings without AI
-  hansei auftrag [--in IT/Netzwerk,…] [--provider NAME] [--wait] TEXT
+  hansei befunde [--json]         rule findings without AI, and those of Andon
+  hansei befunde --batch RULE     make a batch from the findings of a rule, e.g. docs.drift
+  hansei auftrag [--in IT/Netzwerk,…] [--provider NAME] [--wait | --detach] TEXT
   hansei batches [--json]
-  hansei key set NAME             store an API key from stdin in the keyring
+  hansei key set NAME             store an API key (or for "andon", "andon-webhook") from stdin in the keyring
   hansei import                   read the old review-queue/ (import_queue in the config)
 `)
 	names := make([]string, 0, len(cli.Extra))
@@ -105,19 +109,33 @@ func usage() {
 	}
 }
 
+// options are those of a normal run; HANSEI_UPDATE_CHECK=0 keeps Hansei from asking for releases.
+func options() service.Options {
+	opts := service.Options{Version: version, UpdateURL: update.URL}
+	if os.Getenv(updateEnv) == "0" {
+		opts.UpdateURL = ""
+	}
+	return opts
+}
+
+// setupHint adds the first step to the error of a missing config.
+func setupHint(err error) error {
+	if errors.Is(err, config.ErrNoConfig) {
+		return fmt.Errorf("%w\nstart with: hansei init --vault ~/Obsidian/Vault --allow IT", err)
+	}
+	return err
+}
+
 // connect uses a running daemon, or opens the service in this process.
 func connect() (service.API, func(), error) {
 	if cl, err := rpc.Dial(rpc.SocketPath()); err == nil {
 		return cl, func() { cl.Close() }, nil
 	}
 	cfg, err := config.Load("")
-	if errors.Is(err, config.ErrNoConfig) {
-		return nil, nil, fmt.Errorf("%w\nstart with: hansei init --vault ~/Obsidian/Vault --allow IT", err)
-	}
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, setupHint(err)
 	}
-	svc, err := service.Open(cfg, service.Options{Version: version})
+	svc, err := service.Open(cfg, options())
 	if errors.Is(err, service.ErrBusy) {
 		return nil, nil, errors.New("another Hansei process holds the data folder, but its socket does not answer")
 	}
@@ -141,7 +159,10 @@ func cmdTUI() error {
 			defer srv.Close()
 		}
 	}
-	st := api.Status()
+	st, err := api.Status()
+	if err != nil {
+		return err
+	}
 	return tui.Run(api, st.Lang, st.Style)
 }
 
@@ -155,7 +176,7 @@ func cmdDaemon(args []string) error {
 	if err != nil {
 		return err
 	}
-	svc, err := service.Open(cfg, service.Options{Version: version})
+	svc, err := service.Open(cfg, options())
 	if err != nil {
 		return err
 	}
@@ -183,7 +204,10 @@ func serve(svc *service.Service, socket string, idle time.Duration) error {
 		case err := <-errc:
 			return err
 		case <-tick.C:
-			if idle > 0 && srv.Idle() > idle && svc.Status().Running == 0 {
+			if idle <= 0 || srv.Idle() <= idle {
+				continue
+			}
+			if st, err := svc.Status(); err == nil && st.Running == 0 {
 				return srv.Close()
 			}
 		}
@@ -222,13 +246,24 @@ func cmdInit(args []string) error {
 func cmdFindings(args []string) error {
 	fs := flag.NewFlagSet("befunde", flag.ExitOnError)
 	asJSON := fs.Bool("json", false, "print JSON")
+	rule := fs.String("batch", "", "make a batch from the findings of this rule, e.g. docs.drift")
 	_ = fs.Parse(args)
 	api, closeFn, err := connect()
 	if err != nil {
 		return err
 	}
 	defer closeFn()
-	rep := api.Findings(true)
+	if *rule != "" {
+		sum, err := api.FromFinding(*rule, "")
+		if err != nil {
+			return err
+		}
+		return follow(api, sum.ID, false)
+	}
+	rep, err := api.Findings(true)
+	if err != nil {
+		return err
+	}
 	if *asJSON {
 		return printJSON(rep)
 	}
@@ -237,7 +272,14 @@ func cmdFindings(args []string) error {
 		fmt.Printf("%-32s %4d  (%d notes)\n", rep.Titles[string(s.Rule)], s.Count, len(s.Paths))
 	}
 	for _, f := range rep.Findings {
+		if f.ID != "" { // from Andon: a stack or a note, no line
+			fmt.Printf("  %s  %s\n", f.ID, strings.TrimSpace(f.Detail+"  "+f.Excerpt))
+			continue
+		}
 		fmt.Printf("  %s:%d  %s  %s\n", f.Path, f.Line, f.Rule, f.Detail)
+	}
+	if rep.Andon != nil && rep.Andon.Error != "" {
+		fmt.Fprintln(os.Stderr, rep.Andon.Error)
 	}
 	return nil
 }
@@ -247,12 +289,18 @@ func cmdTask(args []string) error {
 	in := fs.String("in", "", "folders in scope, comma separated (default: all allowed)")
 	provider := fs.String("provider", "", "provider name (default from the config)")
 	wait := fs.Bool("wait", false, "wait until the AI finished")
+	detach := fs.Bool("detach", false, "leave the work to the daemon, starting it if none runs")
 	_ = fs.Parse(args)
 	text := strings.TrimSpace(strings.Join(fs.Args(), " "))
 	if text == "" {
 		return errors.New("task text missing")
 	}
 
+	if *detach {
+		if err := ensureDaemon(); err != nil {
+			return err
+		}
+	}
 	api, closeFn, err := connect()
 	if err != nil {
 		return err
@@ -262,14 +310,19 @@ func cmdTask(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println(sum.ID)
+	return follow(api, sum.ID, *wait)
+}
+
+// follow prints the ID of a started batch and, if asked, waits for its result.
+func follow(api service.API, id string, wait bool) error {
+	fmt.Println(id)
 
 	// In-process runs end with the process, so without a daemon the command always waits.
-	if _, isDaemon := api.(*rpc.Client); !*wait && isDaemon {
+	if _, isDaemon := api.(*rpc.Client); !wait && isDaemon {
 		return nil
 	}
 	for {
-		b, err := api.Batch(sum.ID)
+		b, err := api.Batch(id)
 		if err != nil {
 			return err
 		}
@@ -293,7 +346,10 @@ func cmdBatches(args []string) error {
 		return err
 	}
 	defer closeFn()
-	list := api.Batches()
+	list, err := api.Batches()
+	if err != nil {
+		return err
+	}
 	if *asJSON {
 		return printJSON(list)
 	}
@@ -334,7 +390,11 @@ func cmdImport() error {
 	if err != nil {
 		return err
 	}
-	fmt.Println(i18n.T(api.Status().Lang, "importSummary"), n)
+	st, err := api.Status()
+	if err != nil {
+		return err
+	}
+	fmt.Println(i18n.T(st.Lang, "importSummary"), n)
 	return nil
 }
 

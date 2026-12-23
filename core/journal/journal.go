@@ -37,7 +37,8 @@ type Entry struct {
 	AfterHash string    `json:"afterHash"`
 	Time      time.Time `json:"time"`
 	Undone    bool      `json:"undone"`
-	UndoOf    string    `json:"undoOf,omitempty"` // set on the record that marks an undo
+	UndoOf    string    `json:"undoOf,omitempty"`  // set on the record that marks an undo
+	Follows   string    `json:"follows,omitempty"` // earlier write of the same batch to this note, still in place
 }
 
 // Journal is the append-only log.

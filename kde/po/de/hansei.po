@@ -309,22 +309,6 @@ msgstr "Dein Text"
 msgid "Change against the vault"
 msgstr "Änderung gegenüber dem Tresor"
 
-#: qml/components/FeedbackPane.qml:84 qml/components/RejectDialog.qml:23
-msgid "Wrong fact"
-msgstr "Fakt falsch"
-
-#: qml/components/FeedbackPane.qml:85 qml/components/RejectDialog.qml:23
-msgid "Too long"
-msgstr "Zu ausführlich"
-
-#: qml/components/FeedbackPane.qml:86
-msgid "Against the rulebook"
-msgstr "Passt nicht zum Regelwerk"
-
-#: qml/components/FeedbackPane.qml:87
-msgid "Question"
-msgstr "Rückfrage"
-
 #: qml/components/FeedbackPane.qml:97
 msgid "Feedback to the AI"
 msgstr "Feedback an die KI"
@@ -698,18 +682,6 @@ msgstr "%1 angenommen · %2 abgelehnt · %3 offen"
 #: qml/components/RejectDialog.qml:16
 msgid "Why reject?"
 msgstr "Warum ablehnen?"
-
-#: qml/components/RejectDialog.qml:23
-msgid "Not needed"
-msgstr "Unnötig"
-
-#: qml/components/RejectDialog.qml:23
-msgid "Style"
-msgstr "Stil"
-
-#: qml/components/RejectDialog.qml:23
-msgid "Later"
-msgstr "Später"
 
 #: qml/components/RejectDialog.qml:44
 msgid "Optional. The reason helps the AI with the next proposal."
@@ -1583,3 +1555,79 @@ msgstr "Verbindung zum Hansei-Dienst verloren."
 #: src/main.cpp:30
 msgid "Review AI edits of your Obsidian notes, batch by batch"
 msgstr "KI-Überarbeitungen deiner Obsidian-Notizen gegenlesen, Batch für Batch"
+
+#: qml/components/FailureMessage.qml:17
+msgid "Close"
+msgstr "Schließen"
+
+#: qml/components/MonthLimit.qml
+msgid "Monthly limit for AI costs (empty: none)"
+msgstr "Monatsgrenze für KI-Kosten (leer: keine)"
+
+#: qml/components/MonthLimit.qml
+msgid "Counted from the prices above. Without a price a run is not counted; the limit holds for each currency."
+msgstr "Gerechnet mit den Preisen oben. Ohne Preis zählt ein Lauf nicht; die Grenze gilt je Währung."
+
+#: qml/StartPage.qml
+msgid "AI costs this month"
+msgstr "KI-Kosten diesen Monat"
+
+#: qml/StartPage.qml
+msgid "Limit reached, no further paid AI runs"
+msgstr "Grenze erreicht, keine weiteren bezahlten KI-Läufe"
+
+#: qml/StartPage.qml
+msgid "Per day since the 1st, %1 at most"
+msgstr "Je Tag seit dem 1., höchstens %1"
+
+#: qml/StartPage.qml
+msgid "of %1 · %2"
+msgstr "von %1 · %2"
+
+#: qml/components/FindingList.qml
+msgid "Open the compose file"
+msgstr "Compose-Datei öffnen"
+
+#: krunner/hanseirunner.cpp
+msgid "Starts an AI task for your notes; you review every change"
+msgstr "Startet einen KI-Auftrag für deine Notizen; jede Änderung prüfst du selbst"
+
+#: krunner/hanseirunner.cpp
+msgid "Hansei: %1"
+msgstr "Hansei: %1"
+
+#: krunner/hanseirunner.cpp
+msgid "Start an AI task"
+msgstr "KI-Auftrag starten"
+
+#: krunner/hanseirunner.cpp
+msgid "Task not started"
+msgstr "Auftrag nicht gestartet"
+
+#: krunner/hanseirunner.cpp
+msgid "Task started"
+msgstr "Auftrag gestartet"
+
+#: krunner/hanseirunner.cpp
+msgid "The program “hansei” was not found."
+msgstr "Das Programm „hansei“ wurde nicht gefunden."
+
+#: qml/components/UpdateHint.qml:12
+msgid "Hansei %1 is out"
+msgstr "Hansei %1 ist da"
+
+#: qml/components/UpdateHint.qml:13
+msgid "You use version %1."
+msgstr "Du nutzt Version %1."
+
+#: qml/components/UpdateHint.qml:20
+msgid "Open release page"
+msgstr "Release-Seite öffnen"
+
+#: qml/components/UpdateSwitch.qml:19
+msgid "Look for a new version once a day"
+msgstr "Einmal am Tag nach einer neuen Version sehen"
+
+#: qml/components/UpdateSwitch.qml:25
+msgid "Reads one public file from shrippen.github.io. Nothing is sent along and nothing is installed."
+msgstr "Liest eine öffentliche Datei von shrippen.github.io. Mitgeschickt und installiert wird nichts."

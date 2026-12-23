@@ -43,8 +43,11 @@ Keys: `hansei key set claude` (stdin) or in the settings.
 | | |
 |---|---|
 | `hansei-kde` | the app; `hansei-kde FOLDER` opens a task for that folder (Dolphin: *Review with Hansei…*) |
+| `hansei: TEXT` in KRunner | starts a task; the plugin is built when the KF6 `krunner` package is installed |
+| `hansei auftrag --detach TEXT` | the same from a shell: the running daemon (or open terminal interface) does the work, else one is started. In a systemd unit use `--wait` |
 | `hansei` | terminal UI, same keys as the app (`?` for help) |
-| `hansei befunde [--json]` | rule findings |
+| `hansei befunde [--json]` | rule findings, and those of andon |
+| `hansei befunde --batch RULE` | make a batch from the findings of a rule, e.g. `docs.drift` |
 | `hansei auftrag [--in IT/Netzwerk] [--wait] TEXT` | start a task, e.g. from `contrib/hansei-befunde.timer` |
 | `hansei batches [--json]` | list batches |
 | `hansei import` | read the old `review-queue/` (`import_queue` in the config) |
@@ -52,6 +55,31 @@ Keys: `hansei key set claude` (stdin) or in the settings.
 Keys in the review line: `A` accept · `R` reject (with reason) · `E` edit · `F` feedback ·
 `J/K` next/previous change · `Shift+J/K` file · `Shift+A/X` whole file · `V` version ·
 `Shift+V` history · `M` layout · `U` undo · `Shift+R` propose again · `N` new task · `W` workbench.
+
+andon: Hansei reads what [andon](https://git.arianw.de/shrippen/andon) finds when it compares the notes with the
+compose files (service without a note, dead compose link, …) and turns it into batches:
+
+```yaml
+andon:
+  url: https://andon.example         # final address, redirects are not followed; ~/.config/hansei/config.yaml, then restart the daemon
+  template: IT/Vorlagen/Dienst.md    # optional: the pattern for new service notes
+```
+
+`hansei key set andon` stores a read token of andon in the keyring. The pages ask at most
+every ten minutes; *Check again*, making a batch and `hansei befunde` ask at once. Notes in blocked folders stay out
+even if andon names them.
+
+For a service without a note, the batch proposes a new one: filled in from the compose file, after the template or,
+without one, after an existing service note. What the compose file does not say (pitfalls, backup, restore) comes as a
+question.
+
+`hansei key set andon-webhook` stores the webhook address of andon's Hansei connection (it holds a secret, so it is
+not in the config). Hansei then sends how many batches wait and are done, the share of notes that follow the rules,
+and the findings it is working on; no note and no title.
+
+AI costs: with a price per provider in the settings, the start page shows the sum of the month. `month_limit`
+(settings, *AI providers*) caps it: from there on Hansei refuses paid runs and stops a running one. Without a
+price nothing is counted; currencies are not converted, the limit holds for each.
 
 Config: `~/.config/hansei/config.yaml` (`HANSEI_CONFIG`), data: `~/.local/share/hansei` (`HANSEI_DATA`),
 socket: `$XDG_RUNTIME_DIR/hansei.sock` (`HANSEI_SOCKET`).
@@ -68,5 +96,12 @@ kde/Messages.sh     # extracts strings; German in kde/po/de/hansei.po
 The demo (internal, for screenshots, never shipped) uses the Studio Weber IT docs from the shared
 demo world: `demo/start.sh [de|en] [app|tui]`. It exists only with `go build -tags demo` and
 `-DHANSEI_DEMO=ON`; `demo/shots.json` drives `shrippen.github.io/demo/tools/screenshots.py`.
+
+## Update check
+
+Hansei reads `https://shrippen.github.io/versions.json` at most once a day, without parameters or
+cookies, and points at a newer release on the start page. It never downloads or installs one.
+Turn it off in the settings (`no_update_check: true`) or with `HANSEI_UPDATE_CHECK=0`, set for the daemon
+if one runs. The demo and builds without a version never ask; `make build VERSION=0.2.0` sets one. A build that a store updates leaves the check out: `go build -tags noupdate`.
 
 Working rules: [agent.md](agent.md). Plan: [ROADMAP.md](ROADMAP.md).

@@ -346,7 +346,7 @@ Kirigami.Page {
                                             implicitHeight: Kirigami.Units.iconSizes.small
                                         }
                                         QQC2.Label {
-                                            text: card.modelData.finding ? i18np("one finding", "%1 findings", card.modelData.count) + " · " + i18np("one note", "%1 notes", card.modelData.notes) : ""
+                                            text: card.modelData.finding ? i18np("one finding", "%1 findings", card.modelData.count) + (card.modelData.notes > 0 ? " · " + i18np("one note", "%1 notes", card.modelData.notes) : "") : ""
                                             color: KanteStyle.mutedTextColor
                                             Layout.fillWidth: true
                                         }

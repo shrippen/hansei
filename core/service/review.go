@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"git.arianw.de/shrippen/hansei/core/batch"
@@ -25,7 +26,7 @@ var (
 )
 
 // Batches lists all batches, newest first.
-func (s *Service) Batches() []BatchSummary {
+func (s *Service) Batches() ([]BatchSummary, error) {
 	s.store.Lock()
 	defer s.store.Unlock()
 	all := s.store.All()
@@ -33,7 +34,7 @@ func (s *Service) Batches() []BatchSummary {
 	for _, b := range all {
 		out = append(out, s.summary(b))
 	}
-	return out
+	return out, nil
 }
 
 // Batch returns one batch with its thread.
@@ -51,7 +52,8 @@ func (s *Service) Batch(id string) (BatchView, error) {
 		thread[i] = m
 	}
 	return BatchView{BatchSummary: s.summary(b), Instruction: redact.Mask(b.Instruction), Summary: b.Summary,
-		Scope: append([]string{}, b.Scope...), Thread: thread, Suggestions: suggestions, Found: append([]batch.Found{}, b.Found...)}, nil
+		Scope: append([]string{}, b.Scope...), Thread: thread, Suggestions: suggestions, Found: append([]batch.Found{}, b.Found...),
+		First: firstFile(b)}, nil
 }
 
 func (s *Service) summary(b *batch.Batch) BatchSummary {
@@ -60,7 +62,7 @@ func (s *Service) summary(b *batch.Batch) BatchSummary {
 	s.runMu.Unlock()
 	sum := BatchSummary{
 		ID: b.ID, Title: b.Title, Topic: b.Topic, Status: string(b.Status), Column: string(b.Column()), Source: string(b.Source),
-		Provider: b.Provider, Progress: b.Progress, Error: b.Error, Counts: b.Counts(), Questions: b.OpenQuestions(), Found: len(b.Found),
+		Provider: b.Provider, Progress: b.Progress, Error: s.batchError(b), Counts: b.Counts(), Questions: b.OpenQuestions(), Found: len(b.Found),
 		Revising: b.Revising, Running: running, Created: b.Created, Updated: b.Updated, Usage: b.Usage, Rule: b.Rule,
 		Files: []FileSummary{},
 	}
@@ -68,6 +70,15 @@ func (s *Service) summary(b *batch.Batch) BatchSummary {
 		sum.Files = append(sum.Files, s.fileSummary(f))
 	}
 	return sum
+}
+
+// batchError is what the front ends show on a batch: why the AI run failed and whether the
+// batch is only in memory.
+func (s *Service) batchError(b *batch.Batch) string {
+	if unsaved := s.unsaved(b); unsaved != "" {
+		return strings.TrimPrefix(b.Error+" · "+unsaved, " · ")
+	}
+	return b.Error
 }
 
 func (s *Service) fileSummary(f *batch.File) FileSummary {
@@ -151,9 +162,11 @@ func (s *Service) fileView(b *batch.Batch, f *batch.File, mode string, context i
 		fv.Hunks = append(fv.Hunks, HunkView{
 			ID: h.ID, Index: h.Index, Heading: h.Heading, State: string(f.Decision(h.ID)), Reason: reason, Rule: rule,
 			Rejected: f.Reasons[h.ID], OldStart: h.OldStart + 1, OldCount: len(h.OldLines), NewStart: h.NewStart + 1,
-			NewCount: len(h.NewLines), Feedback: feedback[h.ID],
+			NewCount: len(h.NewLines), Feedback: feedback[h.ID], Folded: f.Decision(h.ID) != batch.Pending,
 		})
 	}
+	fv.Folds = folds(fv.Rows, fv.Hunks)
+	fv.First = nextHunk(f, -1)
 	for _, v := range f.Versions {
 		fv.Versions = append(fv.Versions, VersionView{N: v.N, Author: string(v.Author), Note: v.Note, Created: v.Created})
 	}
@@ -256,13 +269,8 @@ func (s *Service) Decide(id, path, hunk, decision, reason string) (DecideResult,
 	if err := s.editable(b, f); err != nil {
 		return DecideResult{}, err
 	}
-	found := false
-	for _, h := range f.Diff().Hunks {
-		if h.ID == hunk {
-			found = true
-		}
-	}
-	if !found {
+	at := slices.IndexFunc(f.Diff().Hunks, func(h diff.Hunk) bool { return h.ID == hunk })
+	if at < 0 {
 		return DecideResult{}, ErrNoHunk
 	}
 
@@ -278,9 +286,9 @@ func (s *Service) Decide(id, path, hunk, decision, reason string) (DecideResult,
 		delete(f.Reasons, hunk)
 	}
 	if before == batch.Pending && d != batch.Pending {
-		_ = s.stats.Reviewed(s.opts.Now(), 1)
+		s.reportHistory(s.stats.Reviewed(s.opts.Now(), 1))
 	}
-	return s.afterDecision(b, f)
+	return s.afterDecision(b, f, at)
 }
 
 // DecideFile accepts or rejects all open hunks of a file at once.
@@ -302,8 +310,8 @@ func (s *Service) DecideFile(id, path, decision string) (DecideResult, error) {
 		f.Decide(h.ID, batch.Decision(decision))
 		n++
 	}
-	_ = s.stats.Reviewed(s.opts.Now(), n)
-	return s.afterDecision(b, f)
+	s.reportHistory(s.stats.Reviewed(s.opts.Now(), n))
+	return s.afterDecision(b, f, 0)
 }
 
 func (s *Service) editable(b *batch.Batch, f *batch.File) error {
@@ -320,18 +328,21 @@ func (s *Service) editable(b *batch.Batch, f *batch.File) error {
 }
 
 // afterDecision writes a fully decided file and closes the batch when nothing is open.
-func (s *Service) afterDecision(b *batch.Batch, f *batch.File) (DecideResult, error) {
-	var res DecideResult
+func (s *Service) afterDecision(b *batch.Batch, f *batch.File, at int) (DecideResult, error) {
+	res := DecideResult{Next: nextHunk(f, at)}
 	b.Updated = s.opts.Now()
 
 	if f.Open() == 0 {
 		written, err := s.apply(b, f)
 		if err != nil {
-			_ = s.store.Save(b)
+			if saveErr := s.save(b); saveErr != nil {
+				err = fmt.Errorf("%w · %w", err, saveErr)
+			}
 			return res, err
 		}
 		res.Written = written
 		res.Skipped = !written
+		res.NextFile = nextFile(b, f.Path)
 		if written {
 			res.Message = i18n.T(s.lang, "written", f.Path)
 		} else {
@@ -343,7 +354,7 @@ func (s *Service) afterDecision(b *batch.Batch, f *batch.File) (DecideResult, er
 		b.Status = batch.StatusDone
 		res.Done = true
 	}
-	if err := s.store.Save(b); err != nil {
+	if err := s.save(b); err != nil {
 		return res, err
 	}
 	res.File = s.fileSummary(f)
@@ -358,7 +369,6 @@ func (s *Service) afterDecision(b *batch.Batch, f *batch.File) (DecideResult, er
 	case res.Done:
 		s.publish(Event{Kind: EventToast, Batch: b.ID, Path: undo,
 			Text: strings.TrimPrefix(res.Message+" · ", " · ") + i18n.T(s.lang, "batchDone", b.Title)})
-		s.writeStatusNote()
 	case res.Message != "":
 		s.publish(Event{Kind: EventToast, Batch: b.ID, Path: undo, Text: res.Message})
 	}
@@ -388,13 +398,16 @@ func (s *Service) apply(b *batch.Batch, f *batch.File) (bool, error) {
 		}
 	}
 	if !any {
-		f.Status = batch.FileSkipped
+		f.Status = s.settled(f)
 		return false, nil
 	}
 
 	current, exists, err := s.vault.Read(f.Path)
 	if err != nil {
 		return false, err
+	}
+	if exists {
+		addSources(b, []string{f.Path})
 	}
 	var out string
 	if exists == f.Exists && vault.Hash(current) == f.BaseHash {
@@ -410,7 +423,11 @@ func (s *Service) apply(b *batch.Batch, f *batch.File) (bool, error) {
 	if err := s.vault.Write(f.Path, out); err != nil {
 		return false, err
 	}
-	jid, err := s.journal.Add(journal.Entry{Batch: b.ID, Title: b.Title, Path: f.Path, Existed: exists, Before: current, After: out, AfterHash: vault.Hash(out)})
+	earlier := ""
+	if s.written(f) {
+		earlier = f.Journal
+	}
+	jid, err := s.journal.Add(journal.Entry{Batch: b.ID, Title: b.Title, Path: f.Path, Existed: exists, Before: current, After: out, AfterHash: vault.Hash(out), Follows: earlier})
 	if err != nil {
 		return true, err
 	}
@@ -454,7 +471,7 @@ func (s *Service) EditHunk(id, path, hunk, text string) (FileSummary, error) {
 		}
 		return h.NewLines
 	})
-	return s.addVersion(b, f, content, batch.AuthorUser)
+	return s.addOwn(b, f, content, &ownEdit{hunk: *target, lines: len(replaced)})
 }
 
 // EditFile replaces the whole proposal with your own content (the TUI's $EDITOR).
@@ -468,24 +485,20 @@ func (s *Service) EditFile(id, path, content string) (FileSummary, error) {
 	if err := s.editable(b, f); err != nil {
 		return FileSummary{}, err
 	}
-	return s.addVersion(b, f, content, batch.AuthorUser)
+	return s.addOwn(b, f, content, nil)
 }
 
-func (s *Service) addVersion(b *batch.Batch, f *batch.File, content string, author batch.Author) (FileSummary, error) {
+// addOwn makes your content the current version; edit is the change it
+// replaces, nil for the whole note.
+func (s *Service) addOwn(b *batch.Batch, f *batch.File, content string, edit *ownEdit) (FileSummary, error) {
 	if content == f.Latest().Content {
 		return s.fileSummary(f), nil
 	}
-	f.AddVersion(batch.Version{Content: content, Author: author, Created: s.opts.Now()})
-	// Your own edit counts as accepted for the hunks it produces.
-	if author == batch.AuthorUser {
-		for _, h := range f.Diff().Hunks {
-			if f.Decision(h.ID) == batch.Pending {
-				f.Decide(h.ID, batch.Accepted)
-			}
-		}
-	}
+	before := f.Diff()
+	f.AddVersion(batch.Version{Content: content, Author: batch.AuthorUser, Created: s.opts.Now()})
+	decideOwn(f, before, edit)
 	b.Updated = s.opts.Now()
-	if err := s.store.Save(b); err != nil {
+	if err := s.save(b); err != nil {
 		return FileSummary{}, err
 	}
 	s.publish(Event{Kind: EventBatch, Batch: b.ID})
@@ -508,15 +521,16 @@ func (s *Service) SetVersion(id, path string, n int) (FileSummary, error) {
 	}
 	f.Current = n - 1
 	b.Updated = s.opts.Now()
-	if err := s.store.Save(b); err != nil {
+	if err := s.save(b); err != nil {
 		return FileSummary{}, err
 	}
 	s.publish(Event{Kind: EventBatch, Batch: b.ID})
 	return s.fileSummary(f), nil
 }
 
-// Reopen puts a decided file back into review: decisions stay, nothing is written yet.
-// It is used after an undo or to change a skipped file.
+// Reopen puts a decided file back into review, undecided; nothing is written yet.
+// It is used after an undo or to change a skipped file. If you changed the note since, the
+// proposal moves onto your text; if it no longer fits there, the file stays as it is.
 func (s *Service) Reopen(id, path string) (FileSummary, error) {
 	s.store.Lock()
 	defer s.store.Unlock()
@@ -531,18 +545,28 @@ func (s *Service) Reopen(id, path string) (FileSummary, error) {
 	if err != nil {
 		return FileSummary{}, err
 	}
+	content, err := s.onto(f, current)
+	if err != nil {
+		return FileSummary{}, errors.New(i18n.T(s.lang, "staleClosed", f.Path))
+	}
+	if exists {
+		addSources(b, []string{f.Path})
+	}
+	if last := f.Latest(); content != last.Content {
+		f.AddVersion(batch.Version{Content: content, Author: last.Author, Note: last.Note, Changes: last.Changes, Created: s.opts.Now()})
+	}
 	f.Base, f.BaseHash, f.Exists, f.Status = current, vault.Hash(current), exists, batch.FileOpen
-	f.Decisions = map[string]batch.Decision{}
+	f.Decisions, f.Reasons = map[string]batch.Decision{}, nil
 	b.Status = batch.StatusReview
 	b.Updated = s.opts.Now()
-	if err := s.store.Save(b); err != nil {
+	if err := s.save(b); err != nil {
 		return FileSummary{}, err
 	}
 	s.publish(Event{Kind: EventBatch, Batch: b.ID})
 	return s.fileSummary(f), nil
 }
 
-// UndoFile restores the note as it was before the batch wrote it.
+// UndoFile takes back the last write of the batch to a note.
 func (s *Service) UndoFile(id, path string) (FileSummary, error) {
 	s.store.Lock()
 	defer s.store.Unlock()
@@ -550,12 +574,12 @@ func (s *Service) UndoFile(id, path string) (FileSummary, error) {
 	if err != nil {
 		return FileSummary{}, err
 	}
-	if err := s.undo(b, f); err != nil {
+	if err := s.undo(f); err != nil {
 		return FileSummary{}, err
 	}
 	b.Status = batch.StatusReview
 	b.Updated = s.opts.Now()
-	if err := s.store.Save(b); err != nil {
+	if err := s.save(b); err != nil {
 		return FileSummary{}, err
 	}
 	s.publish(Event{Kind: EventBatch, Batch: b.ID})
@@ -573,16 +597,16 @@ func (s *Service) UndoBatch(id string) (BatchSummary, error) {
 	}
 	var errs []error
 	for _, f := range b.Files {
-		if f.Status != batch.FileApplied {
-			continue
-		}
-		if err := s.undo(b, f); err != nil {
-			errs = append(errs, err)
+		for s.written(f) {
+			if err := s.undo(f); err != nil {
+				errs = append(errs, err)
+				break
+			}
 		}
 	}
 	b.Status = batch.StatusReview
 	b.Updated = s.opts.Now()
-	if err := s.store.Save(b); err != nil {
+	if err := s.save(b); err != nil {
 		return BatchSummary{}, err
 	}
 	s.publish(Event{Kind: EventBatch, Batch: b.ID})
@@ -590,14 +614,86 @@ func (s *Service) UndoBatch(id string) (BatchSummary, error) {
 	return s.summary(b), errors.Join(errs...)
 }
 
-func (s *Service) undo(b *batch.Batch, f *batch.File) error {
-	if f.Status != batch.FileApplied || f.Journal == "" {
+// written reports whether a write of the batch to this note is in place.
+func (s *Service) written(f *batch.File) bool {
+	if f.Journal == "" {
+		return false
+	}
+	e, err := s.journal.Get(f.Journal)
+	return err == nil && !e.Undone
+}
+
+// settled is the status of a file whose open proposal writes nothing: an earlier write stays,
+// e.g. a note accepted before the AI's question about it was answered.
+func (s *Service) settled(f *batch.File) batch.FileStatus {
+	if s.written(f) {
+		return batch.FileApplied
+	}
+	return batch.FileSkipped
+}
+
+// undo takes back the last write of the batch to a note. If an earlier one is still in place,
+// the note is open again on its present text: the proposal then holds what was taken back and
+// what was still open on top of it, so neither gets lost.
+func (s *Service) undo(f *batch.File) error {
+	if !s.written(f) {
 		return fmt.Errorf("%s was not written by this batch", f.Path)
 	}
 	e, err := s.journal.Get(f.Journal)
 	if err != nil {
 		return err
 	}
+	open := f.Status == batch.FileOpen
+	wanted, err := s.wanted(f, e.After)
+	if err != nil {
+		return err
+	}
+	if err := s.undoWrite(f, e); err != nil {
+		return err
+	}
+
+	// A proposal on top of the written text now stands on the text before it.
+	onTop := open || vault.Hash(e.After) == f.BaseHash
+	f.Journal, f.Status = e.Follows, batch.FileUndone
+	if s.written(f) {
+		f.Status = batch.FileOpen
+	}
+	if onTop || f.Status == batch.FileOpen {
+		f.Base, f.BaseHash, f.Exists = e.Before, vault.Hash(e.Before), e.Existed
+		f.Decisions, f.Reasons = map[string]batch.Decision{}, nil
+	}
+	if (open || f.Status == batch.FileOpen) && wanted != f.Latest().Content {
+		var why []batch.Change // the reasons of every round: the changes come from several
+		for _, v := range f.Versions {
+			why = append(why, v.Changes...)
+		}
+		f.AddVersion(batch.Version{Content: wanted, Author: f.Latest().Author, Changes: why, Created: s.opts.Now()})
+	}
+	return nil
+}
+
+// wanted is the written text with the open proposal, if there is one, on top.
+func (s *Service) wanted(f *batch.File, written string) (string, error) {
+	if f.Status != batch.FileOpen {
+		return written, nil
+	}
+	return s.onto(f, written)
+}
+
+// onto is the whole proposal placed on another text of the note.
+func (s *Service) onto(f *batch.File, text string) (string, error) {
+	if vault.Hash(text) == f.BaseHash {
+		return f.Latest().Content, nil
+	}
+	out, err := f.Diff().Rebase(text, func(diff.Hunk) bool { return true })
+	if err != nil {
+		return "", errors.New(i18n.T(s.lang, "stale", f.Path))
+	}
+	return out, nil
+}
+
+// undoWrite puts the text before a write back, if nobody changed the note since.
+func (s *Service) undoWrite(f *batch.File, e journal.Entry) error {
 	current, _, err := s.vault.Read(f.Path)
 	if err != nil {
 		return err
@@ -616,7 +712,6 @@ func (s *Service) undo(b *batch.Batch, f *batch.File) error {
 	if err := s.journal.MarkUndone(e.ID); err != nil {
 		return err
 	}
-	f.Status = batch.FileUndone
 	s.repMu.Lock()
 	s.report = nil
 	s.repMu.Unlock()
@@ -624,9 +719,13 @@ func (s *Service) undo(b *batch.Batch, f *batch.File) error {
 }
 
 // Journal lists recent writes.
-func (s *Service) Journal(limit int) []JournalView {
+func (s *Service) Journal(limit int) ([]JournalView, error) {
 	out := []JournalView{}
+	covered := map[string]bool{} // newest first: the later write comes before the one it covers
 	for _, e := range s.journal.List(limit) {
+		if !e.Undone {
+			covered[e.Follows] = true
+		}
 		r := diff.Compare(e.Before, e.After)
 		added, removed := 0, 0
 		for _, h := range r.Hunks {
@@ -634,9 +733,9 @@ func (s *Service) Journal(limit int) []JournalView {
 			removed += len(h.OldLines)
 		}
 		out = append(out, JournalView{ID: e.ID, Batch: e.Batch, Title: e.Title, Path: e.Path, Time: e.Time,
-			Undone: e.Undone, New: !e.Existed, Added: added, Removed: removed})
+			Undone: e.Undone, Covered: covered[e.ID], New: !e.Existed, Added: added, Removed: removed})
 	}
-	return out
+	return out, nil
 }
 
 // JournalDiff shows what one write changed (secrets masked).
@@ -654,7 +753,7 @@ func (s *Service) JournalDiff(id string) (CompareView, error) {
 
 // Discard throws a batch away (nothing already written is touched).
 func (s *Service) Discard(id string) error {
-	s.cancel(id)
+	s.cancel(id, nil)
 	s.store.Lock()
 	defer s.store.Unlock()
 	b, err := s.store.Get(id)
@@ -663,7 +762,7 @@ func (s *Service) Discard(id string) error {
 	}
 	b.Status = batch.StatusDiscarded
 	b.Updated = s.opts.Now()
-	if err := s.store.Save(b); err != nil {
+	if err := s.save(b); err != nil {
 		return err
 	}
 	s.publish(Event{Kind: EventBatch, Batch: b.ID})

@@ -215,7 +215,10 @@ func run(args []string) error {
 			return err
 		}
 		defer svc.Close()
-		st := svc.Status()
+		st, err := svc.Status()
+		if err != nil {
+			return err
+		}
 		return tui.Run(svc, *lang, st.Style)
 	}
 	return fmt.Errorf("unknown demo command %q", cmd)

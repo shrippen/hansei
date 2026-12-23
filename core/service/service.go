@@ -51,6 +51,7 @@ type Options struct {
 	Lang      string
 	Version   string
 	Demo      bool
+	UpdateURL string // list of releases; empty: never ask (tests, demo)
 	Now       func() time.Time
 	Providers ProviderFactory
 }
@@ -70,16 +71,24 @@ type Service struct {
 	provMu    sync.Mutex
 	providers map[string]llm.Provider
 
-	subMu sync.Mutex
-	subs  map[int]chan Event
-	subN  int
+	subMu  sync.Mutex
+	subs   map[int]chan Event
+	subN   int
+	missed []Event // errors nobody listened to yet, e.g. while starting
 
 	runMu   sync.Mutex
-	running map[string]context.CancelFunc
+	running map[string]context.CancelCauseFunc
+	live    map[string]liveCost // what running AI tasks cost so far, by batch
 	wg      sync.WaitGroup
 
 	repMu  sync.Mutex
 	report *rules.Report
+
+	docs   andonDocs
+	sender stateSender
+	update updateCheck
+	ctx    context.Context // ends with Close
+	stop   context.CancelFunc
 }
 
 // Open starts the service for a config. It takes an exclusive lock on the data folder.
@@ -102,11 +111,18 @@ func Open(cfg *config.Config, opts Options) (*Service, error) {
 	}
 
 	s := &Service{cfg: cfg, opts: opts, lang: i18n.Lang(firstNonEmpty(opts.Lang, cfg.Language)), lock: lock,
-		providers: map[string]llm.Provider{}, subs: map[int]chan Event{}, running: map[string]context.CancelFunc{}}
+		providers: map[string]llm.Provider{}, subs: map[int]chan Event{}, running: map[string]context.CancelCauseFunc{},
+		live: map[string]liveCost{}, sender: stateSender{wake: make(chan struct{}, 1)}}
+	s.ctx, s.stop = context.WithCancel(context.Background())
 	if err := s.load(); err != nil {
+		s.stop()
 		lock.Close()
 		return nil, err
 	}
+	s.sender.ctx, s.sender.stop = context.WithCancel(context.Background())
+	s.sender.done = make(chan struct{})
+	go s.sendStates()
+	s.wakeAndon()
 	return s, nil
 }
 
@@ -130,7 +146,8 @@ func (s *Service) load() error {
 	}
 	s.recoverRuns()
 	if s.cfg.ImportQueue != "" {
-		_, _ = s.Import()
+		_, err := s.Import()
+		s.raise(err)
 	}
 	return nil
 }
@@ -148,7 +165,7 @@ func (s *Service) recoverRuns() {
 			b.Error = i18n.T(s.lang, "interrupted")
 		}
 		b.Revising, b.Progress = false, ""
-		_ = s.store.Save(b)
+		s.raise(s.save(b))
 	}
 }
 
@@ -167,12 +184,15 @@ func takeLock(dir string) (*os.File, error) {
 
 // Close cancels running AI tasks, waits for them and releases the lock.
 func (s *Service) Close() {
+	s.stop()
 	s.runMu.Lock()
 	for _, cancel := range s.running {
-		cancel()
+		cancel(nil)
 	}
 	s.runMu.Unlock()
 	s.wg.Wait()
+	s.sender.stop()
+	<-s.sender.done
 	s.subMu.Lock()
 	for id, ch := range s.subs {
 		close(ch)
@@ -193,8 +213,12 @@ func (s *Service) Subscribe() (<-chan Event, func()) {
 	defer s.subMu.Unlock()
 	s.subN++
 	id := s.subN
-	ch := make(chan Event, subscriberQ)
+	ch := make(chan Event, max(subscriberQ, len(s.missed)))
 	s.subs[id] = ch
+	for _, e := range s.missed {
+		ch <- e
+	}
+	s.missed = nil
 	return ch, func() {
 		s.subMu.Lock()
 		defer s.subMu.Unlock()
@@ -207,8 +231,16 @@ func (s *Service) Subscribe() (<-chan Event, func()) {
 
 // publish sends an event without blocking; slow subscribers miss events and refresh later.
 func (s *Service) publish(e Event) {
+	if e.Kind == EventBatch {
+		s.sender.changed.Store(true)
+		s.wakeAndon()
+	}
 	s.subMu.Lock()
 	defer s.subMu.Unlock()
+	if e.Kind == EventError && len(s.subs) == 0 {
+		s.missed = append(s.missed, e)
+		return
+	}
 	for _, ch := range s.subs {
 		select {
 		case ch <- e:
@@ -218,6 +250,40 @@ func (s *Service) publish(e Event) {
 }
 
 func (s *Service) toast(text string) { s.publish(Event{Kind: EventToast, Text: text}) }
+
+// save stores a batch; the error says which one is only in memory. The front ends load the
+// batch again to show that, also when the call itself fails. The store lock must be held.
+func (s *Service) save(b *batch.Batch) error {
+	if s.store.Save(b) == nil {
+		return nil
+	}
+	s.publish(Event{Kind: EventBatch, Batch: b.ID})
+	return errors.New(s.unsaved(b))
+}
+
+// unsaved is the text for a batch whose last save failed, "" for a saved one.
+func (s *Service) unsaved(b *batch.Batch) string {
+	if b.SaveError == nil {
+		return ""
+	}
+	return i18n.T(s.lang, "saveFailed", b.Title, b.SaveError)
+}
+
+// raise tells the front ends about an error that no caller waits for, e.g. after an AI run.
+func (s *Service) raise(err error) {
+	if err == nil {
+		return
+	}
+	s.publish(Event{Kind: EventError, Text: err.Error()})
+}
+
+// reportHistory reports a daily history (streak, conformity) that was not saved.
+func (s *Service) reportHistory(err error) {
+	if err == nil {
+		return
+	}
+	s.raise(errors.New(i18n.T(s.lang, "historyFailed", err)))
+}
 
 // rescan refreshes the vault index when it is older than rescanAfter.
 func (s *Service) rescan(force bool) {
@@ -232,7 +298,7 @@ func (s *Service) rescan(force bool) {
 }
 
 // Status returns the header information.
-func (s *Service) Status() StatusView {
+func (s *Service) Status() (StatusView, error) {
 	s.rescan(false)
 	s.runMu.Lock()
 	running := len(s.running)
@@ -241,7 +307,8 @@ func (s *Service) Status() StatusView {
 		Version: s.opts.Version, Vault: s.cfg.Vault, VaultName: filepath.Base(s.cfg.Vault), Allowed: s.cfg.Allow, Blocked: s.cfg.Block, Scopes: s.scopes(),
 		Notes: len(s.vault.Notes()), Scanned: s.vault.Scanned(), Provider: s.cfg.Provider,
 		Providers: s.providerViews(), Style: string(s.cfg.Style), Lang: s.lang, Demo: s.opts.Demo, Running: running,
-	}
+		Reasons: reasonViews(s.lang),
+	}, nil
 }
 
 // scopes lists folders of allowed notes up to scopeDepth levels, e.g. IT, IT/Dienste, IT/Dienste/Regis.

@@ -19,6 +19,7 @@ include(ECMFindQmlModule)
 
 find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Quick QuickControls2 Network Widgets)
 find_package(KF6 6.8 REQUIRED COMPONENTS I18n CoreAddons Notifications)
+find_package(KF6 6.8 COMPONENTS Runner) # optional: the KRunner plugin
 # Runtime QML modules (not linked).
 ecm_find_qmlmodule(org.kde.kirigami REQUIRED)
 ecm_find_qmlmodule(org.kde.syntaxhighlighting REQUIRED)
@@ -49,6 +50,12 @@ target_link_libraries(hansei-kde PRIVATE
     Qt6::Core Qt6::Gui Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Widgets
     KF6::I18n KF6::I18nQml KF6::CoreAddons KF6::Notifications
 )
+
+if(KF6Runner_FOUND)
+    kcoreaddons_add_plugin(krunner_hansei SOURCES krunner/hanseirunner.cpp krunner/hanseirunner.h INSTALL_NAMESPACE "kf6/krunner")
+    target_compile_definitions(krunner_hansei PRIVATE TRANSLATION_DOMAIN="hansei")
+    target_link_libraries(krunner_hansei PRIVATE KF6::Runner KF6::I18n KF6::Notifications)
+endif()
 
 install(TARGETS hansei-kde ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
 install(FILES io.github.shrippen.hansei.desktop DESTINATION ${KDE_INSTALL_APPDIR})
