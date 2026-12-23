@@ -104,4 +104,4 @@ cookies, and points at a newer release on the start page. It never downloads or 
 Turn it off in the settings (`no_update_check: true`) or with `HANSEI_UPDATE_CHECK=0`, set for the daemon
 if one runs. The demo and builds without a version never ask; `make build VERSION=0.2.0` sets one. A build that a store updates leaves the check out: `go build -tags noupdate`.
 
-Working rules: [agent.md](agent.md). Plan: [ROADMAP.md](ROADMAP.md).
+Working rules: [agent.md](agent.md). Plan: [issues](https://git.arianw.de/shrippen/hansei/issues). Decisions: [ENTSCHEIDUNGEN.md](ENTSCHEIDUNGEN.md).
