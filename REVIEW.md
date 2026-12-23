@@ -27,7 +27,7 @@ user sees:
   with `core/service` (JSON-RPC 2.0), a daemon that hangs or crashes.
 - **Ships the demo:** demo code or data in a build without `-tags demo` or
   `-DHANSEI_DEMO=ON`.
-- **Lies:** README, `ROADMAP.md`, help texts or comments the code
+- **Lies:** README, issues on Gitea, help texts or comments the code
   contradicts.
 
 ## What to check in particular
