@@ -33,7 +33,7 @@ scripts, andon ───────┘   JSON-RPC 2.0     ├─ rules (checks,
 make build && install -m755 bin/hansei ~/.local/bin/     # Go 1.26+
 make kde && sudo cmake --install kde/build                 # Qt 6.6+, KF 6.8+, ECM, Ninja,
                                                            # Kirigami (+ Addons), syntax-highlighting
-hansei init --vault ~/Obsidian/Vault --allow IT --block "Diary,Therapie Journal"
+hansei init --vault ~/Obsidian/Vault --allow IT --block "Diary,Letters"
 ```
 
 The KDE app starts the daemon (`hansei daemon`) when needed and offers the same first-run setup.
