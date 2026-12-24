@@ -31,12 +31,15 @@ scripts, andon ───────┘   JSON-RPC 2.0     ├─ rules (checks,
 
 ```sh
 make build && install -m755 bin/hansei ~/.local/bin/     # Go 1.26+
-make kde && sudo cmake --install kde/build                 # Qt 6.6+, KF 6.8+, Kirigami
-hansei init --vault ~/Obsidian/Vault --allow IT --block "Diary,Therapie Journal"
+make kde && sudo cmake --install kde/build                 # Qt 6.6+, KF 6.8+, ECM, Ninja,
+                                                           # Kirigami (+ Addons), syntax-highlighting
+hansei init --vault ~/Obsidian/Vault --allow IT --block "Diary,Letters"
 ```
 
 The KDE app starts the daemon (`hansei daemon`) when needed and offers the same first-run setup.
 Keys: `hansei key set claude` (stdin) or in the settings.
+
+From the checkout without installing: `./hansei.sh` builds and starts the app (`tui`, `key`, `build`).
 
 ## Use
 
@@ -104,4 +107,4 @@ cookies, and points at a newer release on the start page. It never downloads or 
 Turn it off in the settings (`no_update_check: true`) or with `HANSEI_UPDATE_CHECK=0`, set for the daemon
 if one runs. The demo and builds without a version never ask; `make build VERSION=0.2.0` sets one. A build that a store updates leaves the check out: `go build -tags noupdate`.
 
-Working rules: [agent.md](agent.md). Plan: [issues](https://git.arianw.de/shrippen/hansei/issues). Decisions: [ENTSCHEIDUNGEN.md](ENTSCHEIDUNGEN.md).
+Architecture: [ARCHITECTURE.md](ARCHITECTURE.md). Working rules: [agent.md](agent.md). Plan: [issues](https://git.arianw.de/shrippen/hansei/issues). Decisions: [ENTSCHEIDUNGEN.md](ENTSCHEIDUNGEN.md).
