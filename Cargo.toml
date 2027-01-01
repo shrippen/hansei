@@ -34,6 +34,7 @@ hansei-secrets = { path = "crates/secrets" }
 hansei-service = { path = "crates/service" }
 hansei-stats = { path = "crates/stats" }
 hansei-testvault = { path = "crates/testvault" }
+hansei-tui = { path = "crates/tui" }
 hansei-update = { path = "crates/update" }
 hansei-vault = { path = "crates/vault" }
 # Beta: the version is pinned, an update is a change of its own.
@@ -41,19 +42,23 @@ anthropic = { version = "=0.5.0", default-features = false, features = ["rustls"
 getrandom = "0.3"
 jiff = { version = "0.2", default-features = false, features = ["std", "serde", "tz-system"] }
 keyring = { version = "3.6", default-features = false, features = ["async-secret-service", "async-io", "crypto-rust"] }
+ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 regex = "1"
 # The client the SDK brings along; a run has to be stoppable while it waits for an answer.
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "gzip", "system-proxy"] }
-rustix = { version = "1", features = ["net"] }
+rustix = { version = "1", features = ["net", "process", "pty", "termios"] }
 secret-service = { version = "4", default-features = false, features = ["rt-async-io-crypto-rust"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_norway = "0.9"
 sha2 = "0.10"
+signal-hook = "0.3"
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt", "time"] }
 tokio-util = { version = "0.7", default-features = false }
+unicode-segmentation = "1"
+unicode-width = "0.2"
 # The system's certificate store: Andon and local models sit behind a home CA.
 ureq = { version = "3", default-features = false, features = ["rustls", "json", "gzip", "platform-verifier"] }
 # The version the keyring crate uses; only for a test.

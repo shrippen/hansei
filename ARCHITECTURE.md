@@ -38,6 +38,7 @@ The Go code above moves to Rust (issue #56). Until the last step Go is what runs
 Each crate in `crates/` takes the task of the Go package of the same name; the compiler keeps
 the layers, as a crate reaches only what its `Cargo.toml` lists. New is `crates/files/`: it
 replaces a file in one step, for every crate that stores something.
+`crates/hansei/` is the program (`cmd/hansei`), `crates/tui/` the terminal interface.
 Only `crates/llm` uses an async runtime, so that a run can be stopped while it waits; everything
 else works with threads.
 
