@@ -6,3 +6,5 @@
 .hansei-tmp
 *~
 /target/
+# Written by cxx-qt for editors, with paths of this machine.
+.qmlls.ini
