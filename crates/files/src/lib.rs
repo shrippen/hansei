@@ -1,5 +1,6 @@
 //! Writes files so that a crash never leaves half of one: into a temporary file next to the
-//! target, which is then renamed over it.
+//! target, which is then renamed over it. The content is on the disk before the rename, so a
+//! power cut leaves the old file or the new one, never an empty one.
 
 use std::fs::{self, DirBuilder, OpenOptions};
 use std::io::{self, Write};
@@ -30,7 +31,10 @@ pub fn write_via(path: &Path, tmp: &Path, content: &[u8], mode: u32) -> io::Resu
         .truncate(true)
         .mode(mode)
         .open(tmp)
-        .and_then(|mut file| file.write_all(content))
+        .and_then(|mut file| {
+            file.write_all(content)?;
+            file.sync_all()
+        })
         .and_then(|()| fs::rename(tmp, path));
     if written.is_err() {
         let _ = fs::remove_file(tmp);
