@@ -13,11 +13,14 @@ kde:              ## the KDE app into kde/build/bin/
 test:
 	go test ./...
 
-check:            ## structure limits, gofmt, vet, tests
+check:            ## structure limits, format, lint and tests of Go and Rust
 	pipx run tools/structure-check.py
 	test -z "$$(gofmt -l core tui cmd internal)"
 	go vet ./... && go vet -tags demo ./...
 	go test -race ./...
+	cargo fmt --all --check
+	cargo clippy --workspace --all-targets --locked -- -D warnings
+	cargo test --workspace --locked --quiet
 
 demo:             ## internal: demo with Studio Weber data (demo/start.sh de|en app|tui)
 	demo/start.sh de

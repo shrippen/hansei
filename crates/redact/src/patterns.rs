@@ -1,0 +1,39 @@
+//! What a secret looks like. The classes are spelled out in ASCII: `\b`, `\s` and `\d` would
+//! also take Unicode, so a token right after an umlaut would be missed.
+
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+/// Text in a pattern that stands for white space inside a class.
+const SPACE: &str = r"\t\n\x0c\r ";
+
+fn compile(pattern: &str) -> Regex {
+    Regex::new(&pattern.replace("SPACE", SPACE)).expect("fixed pattern")
+}
+
+macro_rules! patterns {
+    ($($(#[$doc:meta])* $name:ident = $pattern:expr;)*) => {
+        $($(#[$doc])* pub static $name: LazyLock<Regex> = LazyLock::new(|| compile($pattern));)*
+    };
+}
+
+patterns! {
+    /// "key: value" or "KEY=value"; the value is the rest of the line (see `line_value`).
+    KEY_VALUE = r#"(?im)(?:^|[SPACE\-\*\|>"'(,;])((?:[a-z0-9_]*[_\- ]?)?(?:passwor[dt]|passphrase|kennwort|passwd|pwd|pass|secret|geheimnis|token|api[_\- ]?key|apikey|app[_\- ]?key|client[_\- ]?secret|access[_\- ]?key|private[_\- ]?key|auth[_\- ]?key|webhook[_\- ]?url)[a-z0-9_]*)[ \t]*(?:\*\*)?[ \t]*[:=][ \t]*(?:\*\*)?[ \t]*([^\n]*)"#;
+    /// "| Passwort | xyz |"
+    TABLE = r"(?im)\|[SPACE]*(?:\*\*)?[^|\n]*(?:passwor[dt]|passphrase|kennwort|passwd|pwd|secret|geheimnis|token|api[_\- ]?key|app[_\- ]?key|client[_\- ]?secret|private[_\- ]?key)[^|\n]*?(?:\*\*)?[SPACE]*\|[SPACE]*`?([^|\n`]*?)`?[SPACE]*\|";
+    /// Known token formats (sk-ant-…, ghp_…, AKIA…).
+    TOKEN = r"(?-u:\b)(?:sk-ant-[A-Za-z0-9_\-]{16,}|sk-[A-Za-z0-9]{32,}|gh[pousr]_[A-Za-z0-9]{30,}|glpat-[A-Za-z0-9_\-]{20,}|xox[baprs]-[A-Za-z0-9\-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_\-]{35})(?-u:\b)";
+    JWT = r"(?-u:\b)eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}(?-u:\b)";
+    /// <https://user:pass@host>
+    URL_CREDS = r"[a-zA-Z][a-zA-Z0-9+.\-]*://[^SPACE:/@]+:([^SPACE@/]+)@";
+    PEM = r"(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----";
+    /// Keys that name a setting about a secret, not the secret (…_URL, …_METHOD, …_FILE).
+    SETTING_KEY = r"(?i)(?:ur[il]|endpoint|method|type|path|file|dir|name|user|username|mode|length|lifetime|expiry|expires|timeout|header|enabled?|algorithm|provider|scope)$";
+    WEBHOOK = r"(?i)webhook";
+    /// Values that refer to a secret: ${ENV}, {{name}} (only a name), <…>, "siehe Vaultwarden …", masks.
+    REFERENCE = r"(?i)^(?:\{\{[\p{L}_ .:\-]*\}\}$|\$\{[^}]*\}?|\$[A-Z_]+|<[^>]*>?|\[\[.*|siehe|see|vaultwarden|bitwarden|keepass|keychain|kwallet|env|n/?a|none|keins?|leer|empty|x+|\*+|•+|\.\.\.|…|⟦.*|true|false|ja|nein|yes|no|required|erforderlich|optional|ssh|oauth2?|oidc|sso|totp|2fa|mfa|hash(ed)?|bcrypt|argon2|—|-+)";
+    /// A placeholder of the `Redactor`.
+    PLACEHOLDER = r"⟦GEHEIM_[0-9]+⟧";
+}

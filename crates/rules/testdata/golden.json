@@ -1,0 +1,510 @@
+{
+ "books": {
+  "external-all": {
+   "files": [
+    "IT/Design.md",
+    "agent.md"
+   ],
+   "folders": null,
+   "text": "\u003crulebook path=\"IT/Design.md\"\u003e\n# Konventionen\n\nHostnamen: Leuchtturm-Namen. Keine Klartext-Secrets.\n\n\u003c/rulebook\u003e\n\u003crulebook path=\"agent.md\"\u003e\n# Agent\n\nÄndere nur, was der Auftrag verlangt.\n\n\u003c/rulebook\u003e\n"
+  },
+  "external-some": {
+   "files": [
+    "agent.md",
+    "IT/Namen/Front.md",
+    "IT/Design.md"
+   ],
+   "folders": [
+    "IT/Lokal",
+    "IT/Namen",
+    "IT"
+   ],
+   "text": "\u003crulebook path=\"IT/Lokal/Regeln.md\"\u003ewithheld, only for local models\u003c/rulebook\u003e\n\u003crulebook path=\"agent.md\"\u003e\n# Agent\n\nÄndere nur, was der Auftrag verlangt.\n\n\u003c/rulebook\u003e\n\u003crulebook path=\"IT/Namen/Front.md\"\u003e\n---\nhost: SW-NAS01\nalt: ZeroWRT\n---\nleer\n\n\u003c/rulebook\u003e\n\u003crulebook path=\"IT/Design.md\"\u003e\n# Konventionen\n\nHostnamen: Leuchtturm-Namen. Keine Klartext-Secrets.\n\n\u003c/rulebook\u003e\n"
+  },
+  "local-all": {
+   "files": [
+    "IT/Design.md",
+    "agent.md"
+   ],
+   "folders": null,
+   "text": "\u003crulebook path=\"IT/Design.md\"\u003e\n# Konventionen\n\nHostnamen: Leuchtturm-Namen. Keine Klartext-Secrets.\n\n\u003c/rulebook\u003e\n\u003crulebook path=\"agent.md\"\u003e\n# Agent\n\nÄndere nur, was der Auftrag verlangt.\n\n\u003c/rulebook\u003e\n"
+  },
+  "local-some": {
+   "files": [
+    "IT/Lokal/Regeln.md",
+    "agent.md",
+    "IT/Namen/Front.md",
+    "IT/Design.md"
+   ],
+   "folders": [
+    "IT/Lokal",
+    "IT/Namen",
+    "IT"
+   ],
+   "text": "\u003crulebook path=\"IT/Lokal/Regeln.md\"\u003e\nNur lokal. Passwort: ⟦GEHEIM_1⟧\n\n\u003c/rulebook\u003e\n\u003crulebook path=\"agent.md\"\u003e\n# Agent\n\nÄndere nur, was der Auftrag verlangt.\n\n\u003c/rulebook\u003e\n\u003crulebook path=\"IT/Namen/Front.md\"\u003e\n---\nhost: SW-NAS01\nalt: ZeroWRT\n---\nleer\n\n\u003c/rulebook\u003e\n\u003crulebook path=\"IT/Design.md\"\u003e\n# Konventionen\n\nHostnamen: Leuchtturm-Namen. Keine Klartext-Secrets.\n\n\u003c/rulebook\u003e\n"
+  }
+ },
+ "config": "vault: VAULT\nallow:\n    - IT\nblock:\n    - Tagebuch\nlocal_only:\n    - IT/Lokal\ndefault_rules:\n    - agent.md\nrulebooks:\n    - folder: IT\n      files:\n        - IT/Design.md\n        - agent.md\n    - folder: IT/Lokal\n      files:\n        - IT/Lokal/Regeln.md\n        - IT/fehlt.md\n        - agent.md\n    - folder: IT/Namen\n      files:\n        - IT/Namen/Front.md\nchecks:\n    codenames:\n        Büro.Öl: B\n        SW-NAS01: Nebelhorn\n        ZeroWRT: \"\"\n        Öltank: Tank\n    required:\n        IT/Dienste:\n            - Gerät\n            - Backup via\n        IT/Dienste/Web:\n            - URL\n    review_field: letzte Prüfung\n    review_days: 180\nprovider: claude\nproviders:\n    - name: claude\n      kind: anthropic\n      model: claude-opus-5\n      fallback: default\n      price_in: 5\n      price_out: 25\n      currency: $\nstyle: system\nmax_batch_files: 15\nmax_turns: 40\n",
+ "files": {
+  "IT/Alt/Deprecated.md": "---\ndeprecated: true\nletzte Prüfung: 2020-01-01\n---\nSW-NAS01 [[Nirgendwo]]\nToken: erfunden-4711\n",
+  "IT/Alt/False.md": "---\ndeprecated: false\n---\nSW-NAS01\n",
+  "IT/Alt/Nicht.md": "---\ndeprecated: \"true\"\n---\nSW-NAS01\n",
+  "IT/Anleitungen/Restore.md": "# Restore\n\nSiehe [[Harbour Lights]] und [[2026-09-20]] und [[Gibt es nicht]].\n",
+  "IT/Compose/Offen.md": "```\nservices:\n  a:\n    image: x\n",
+  "IT/Compose/Voll.md": "~~~\nservices:  \n\n  a:\n    image:   x\n~~~\n```yaml\nservices:\n  b:\n    build: .\n```\n```\n  services:\nimage: x\n```\n```\nservices: {}\n  image: x\n```\n```\nservices:\n  image: x\n```\n",
+  "IT/Design.md": "# Konventionen\n\nHostnamen: Leuchtturm-Namen. Keine Klartext-Secrets.\n",
+  "IT/Dienste/Fehlt.md": "# ohne alles\n",
+  "IT/Dienste/Kaputt.md": "---\nGerät: [offen\n---\nSW-NAS01\n",
+  "IT/Dienste/Leer.md": "---\nGerät:\nBackup via: \"\"\n---\n",
+  "IT/Dienste/Nebelhorn/Immich.md": "---\nGerät: \"[[Nebelhorn]]\"\nBackup via: Borg\nletzte Prüfung: 2026-09-01\n---\n# Immich\n\n```yaml\nservices:\n  immich:\n    image: ghcr.io/immich-app/immich-server:release\n```\n",
+  "IT/Dienste/Nebelhorn/Nextcloud.md": "---\nGerät: \"[[Nebelhorn]]\"\nletzte Prüfung: 2025-01-10\n---\n# Nextcloud\n\nLäuft auf SW-NAS01.\n\n## Zugang\n- Passwort: Elbfeuer-2026!\n\n## Backup\nRestic nach [[Borg Backup Server]].\n",
+  "IT/Dienste/Teil.md": "---\nGerät: X\nbackup via: Borg\n---\n",
+  "IT/Dienste/Web/Tief.md": "# tiefer Pflichtordner\n",
+  "IT/Dienste/deprecated/Alt.md": "---\ndeprecated: true\n---\n# Alt\n\nLief auf SW-NAS01.\n",
+  "IT/DiensteX/Knapp.md": "# kein Pflichtordner\n",
+  "IT/Geheim/Werte.md": "# G\n\nÄpasswort: Nebelkerze-7\nPasswort: ${PASS}\nPasswort: abc\n| Kennwort | `Treibholz-9` |\nhttps://emi:Möwe2026@nas.example/ SW-NAS01\nAPI_KEY=\"SW-NAS01 unsinn\"\n-----BEGIN PRIVATE KEY-----\nSW-NAS01nurunsinn\n-----END PRIVATE KEY-----\n",
+  "IT/Geräte/Nebelhorn.md": "---\nIPs: [192.168.10.5]\n---\n# Nebelhorn\n\nNAS im Studio. Früher SW-NAS01.\n",
+  "IT/Links/Tot.md": "# T\n\n[[Nebelhorn]] [[nebelhorn#Teil|x]] [[Harbour Lights]]\n[[Geheim]] [[plan.png]] [[fehlt.png]]\n| [[Weg\\|Alias]] |\nzwei [[Nirgendwo]] [[IT/Geräte/Nebelhorn]] [[IT/Falsch/Nebelhorn]] [[ Leerzeichen ]]\n",
+  "IT/Links/plan.png": "x",
+  "IT/Lokal/Regeln.md": "Nur lokal. Passwort: Ankerwinde-3\n",
+  "IT/Namen/Code.md": "# C\n\n```\nssh SW-NAS01\n```\n\n`Alter Öltank` und ZeroWRT.\n",
+  "IT/Namen/Front.md": "---\nhost: SW-NAS01\nalt: ZeroWRT\n---\nleer\n",
+  "IT/Namen/Lang.md": "ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää SW-NAS01 öööööööööööööööööööööööööööööööööööööööö\n",
+  "IT/Namen/Links.md": "# L\n\n![Bild](SW-NAS01.png)\n[[SW-NAS01]]\n![[SW-NAS01 - Plan.png]]\n\u003cSW-NAS01.pdf\u003e\n\u003cSW-NAS01.txt\u003e\n[SW-NAS01](x.md)\n[[Links|SW-NAS01]] und SW-NAS01\n",
+  "IT/Namen/Umlaute.md": "# U\n\nÄSW-NAS01\nSW-NAS01ü\näSW-NAS01ö\nSW-NAS01_alt\nSW-NAS01-alt\nSW-NAS012\nxSW-NAS01\n„SW-NAS01“\n(SW-NAS01)\nSW-NAS01 und Büro.Öl\nsw-nas01\nSW-NAS01²\n",
+  "IT/Prüfung/Alt181.md": "---\nletzte Prüfung: 2026-03-30\n---\n",
+  "IT/Prüfung/Kaputt.md": "---\nletzte Prüfung: 2025-02-30\n---\n",
+  "IT/Prüfung/Knapp180.md": "---\nletzte Prüfung: 2026-03-31\n---\n",
+  "IT/Prüfung/Kurz.md": "---\nletzte Prüfung: 2020-1-5\n---\n",
+  "IT/Prüfung/Liste.md": "---\nletzte Prüfung: [2020-01-01]\n---\n",
+  "IT/Prüfung/Punkt.md": "---\nletzte Prüfung: 10.01.2020\n---\n",
+  "IT/Prüfung/Quoted.md": "---\nletzte Prüfung: \" 2020-02-29 \"\n---\n",
+  "IT/Prüfung/Text.md": "---\nletzte Prüfung: irgendwann\n---\n",
+  "IT/Prüfung/Zahl.md": "---\nletzte Prüfung: 2020\n---\n",
+  "IT/Prüfung/Zukunft.md": "---\nletzte Prüfung: 2030-01-01\n---\n",
+  "Projekte/Harbour Lights.md": "# Harbour Lights\n\nKein IT-Thema.\n",
+  "Tagebuch/2026-09-20.md": "# Tagebuch\n\nPrivat. Passwort: nichtlesen123\n",
+  "Tagebuch/Geheim.md": "SW-NAS01\n",
+  "agent.md": "# Agent\n\nÄndere nur, was der Auftrag verlangt.\n"
+ },
+ "now": "2026-09-27T12:00:00Z",
+ "report": {
+  "findings": [
+   {
+    "rule": "secret",
+    "path": "IT/Alt/Deprecated.md",
+    "line": 6,
+    "excerpt": "Token: •••••••••••••",
+    "detail": "key-value"
+   },
+   {
+    "rule": "dead-link",
+    "path": "IT/Alt/Deprecated.md",
+    "line": 5,
+    "excerpt": "SW-NAS01 [[Nirgendwo]]",
+    "detail": "Nirgendwo"
+   },
+   {
+    "rule": "codename",
+    "path": "IT/Alt/False.md",
+    "line": 4,
+    "excerpt": "SW-NAS01",
+    "detail": "SW-NAS01→Nebelhorn"
+   },
+   {
+    "rule": "codename",
+    "path": "IT/Alt/Nicht.md",
+    "line": 4,
+    "excerpt": "SW-NAS01",
+    "detail": "SW-NAS01→Nebelhorn"
+   },
+   {
+    "rule": "dead-link",
+    "path": "IT/Anleitungen/Restore.md",
+    "line": 3,
+    "excerpt": "Siehe [[Harbour Lights]] und [[2026-09-20]] und [[Gibt es nicht]].",
+    "detail": "Gibt es nicht"
+   },
+   {
+    "rule": "compose",
+    "path": "IT/Compose/Voll.md",
+    "line": 1,
+    "excerpt": "~~~",
+    "detail": "4"
+   },
+   {
+    "rule": "frontmatter",
+    "path": "IT/Dienste/Fehlt.md",
+    "line": 1,
+    "excerpt": "",
+    "detail": "Gerät"
+   },
+   {
+    "rule": "frontmatter",
+    "path": "IT/Dienste/Fehlt.md",
+    "line": 1,
+    "excerpt": "",
+    "detail": "Backup via"
+   },
+   {
+    "rule": "codename",
+    "path": "IT/Dienste/Kaputt.md",
+    "line": 4,
+    "excerpt": "SW-NAS01",
+    "detail": "SW-NAS01→Nebelhorn"
+   },
+   {
+    "rule": "frontmatter",
+    "path": "IT/Dienste/Kaputt.md",
+    "line": 1,
+    "excerpt": "",
+    "detail": "Gerät"
+   },
+   {
+    "rule": "frontmatter",
+    "path": "IT/Dienste/Kaputt.md",
+    "line": 1,
+    "excerpt": "",
+    "detail": "Backup via"
+   },
+   {
+    "rule": "compose",
+    "path": "IT/Dienste/Nebelhorn/Immich.md",
+    "line": 8,
+    "excerpt": "```yaml",
+    "detail": "3"
+   },
+   {
+    "rule": "secret",
+    "path": "IT/Dienste/Nebelhorn/Nextcloud.md",
+    "line": 10,
+    "excerpt": "- Passwort: ••••••••••••••",
+    "detail": "key-value"
+   },
+   {
+    "rule": "codename",
+    "path": "IT/Dienste/Nebelhorn/Nextcloud.md",
+    "line": 7,
+    "excerpt": "Läuft auf SW-NAS01.",
+    "detail": "SW-NAS01→Nebelhorn"
+   },
+   {
+    "rule": "frontmatter",
+    "path": "IT/Dienste/Nebelhorn/Nextcloud.md",
+    "line": 1,
+    "excerpt": "",
+    "detail": "Backup via"
+   },
+   {
+    "rule": "review",
+    "path": "IT/Dienste/Nebelhorn/Nextcloud.md",
+    "line": 1,
+    "excerpt": "letzte Prüfung: 2025-01-10",
+    "detail": "625"
+   },
+   {
+    "rule": "dead-link",
+    "path": "IT/Dienste/Nebelhorn/Nextcloud.md",
+    "line": 13,
+    "excerpt": "Restic nach [[Borg Backup Server]].",
+    "detail": "Borg Backup Server"
+   },
+   {
+    "rule": "frontmatter",
+    "path": "IT/Dienste/Teil.md",
+    "line": 1,
+    "excerpt": "",
+    "detail": "Backup via"
+   },
+   {
+    "rule": "frontmatter",
+    "path": "IT/Dienste/Web/Tief.md",
+    "line": 1,
+    "excerpt": "",
+    "detail": "URL"
+   },
+   {
+    "rule": "secret",
+    "path": "IT/Geheim/Werte.md",
+    "line": 6,
+    "excerpt": "| Kennwort | `•••••••••••` |",
+    "detail": "table"
+   },
+   {
+    "rule": "secret",
+    "path": "IT/Geheim/Werte.md",
+    "line": 7,
+    "excerpt": "https://emi:••••••••@nas.example/ SW-NAS01",
+    "detail": "url-creds"
+   },
+   {
+    "rule": "secret",
+    "path": "IT/Geheim/Werte.md",
+    "line": 8,
+    "excerpt": "API_KEY=\"•••••••••••••••\"",
+    "detail": "key-value"
+   },
+   {
+    "rule": "secret",
+    "path": "IT/Geheim/Werte.md",
+    "line": 9,
+    "excerpt": "-----BEGIN PRIVATE KEY-----",
+    "detail": "private-key"
+   },
+   {
+    "rule": "codename",
+    "path": "IT/Geheim/Werte.md",
+    "line": 7,
+    "excerpt": "https://emi:••••••••@nas.example/ SW-NAS01",
+    "detail": "SW-NAS01→Nebelhorn"
+   },
+   {
+    "rule": "codename",
+    "path": "IT/Geheim/Werte.md",
+    "line": 8,
+    "excerpt": "API_KEY=\"•••••••••••••••\"",
+    "detail": "SW-NAS01→Nebelhorn"
+   },
+   {
+    "rule": "codename",
+    "path": "IT/Geräte/Nebelhorn.md",
+    "line": 6,
+    "excerpt": "NAS im Studio. Früher SW-NAS01.",
+    "detail": "SW-NAS01→Nebelhorn"
+   },
+   {
+    "rule": "dead-link",
+    "path": "IT/Links/Tot.md",
+    "line": 4,
+    "excerpt": "[[Geheim]] [[plan.png]] [[fehlt.png]]",
+    "detail": "fehlt.png"
+   },
+   {
+    "rule": "dead-link",
+    "path": "IT/Links/Tot.md",
+    "line": 5,
+    "excerpt": "| [[Weg\\|Alias]] |",
+    "detail": "Weg"
+   },
+   {
+    "rule": "dead-link",
+    "path": "IT/Links/Tot.md",
+    "line": 6,
+    "excerpt": "zwei [[Nirgendwo]] [[IT/Geräte/Nebelhorn]] [[IT/Falsch/Nebelhorn]] [[ Leerzeichen ]]",
+    "detail": "Nirgendwo"
+   },
+   {
+    "rule": "dead-link",
+    "path": "IT/Links/Tot.md",
+    "line": 6,
+    "excerpt": "zwei [[Nirgendwo]] [[IT/Geräte/Nebelhorn]] [[IT/Falsch/Nebelhorn]] [[ Leerzeichen ]]",
+    "detail": "IT/Falsch/Nebelhorn"
+   },
+   {
+    "rule": "dead-link",
+    "path": "IT/Links/Tot.md",
+    "line": 1,
+    "excerpt": "# T",
+    "detail": "Leerzeichen"
+   },
+   {
+    "rule": "secret",
+    "path": "IT/Lokal/Regeln.md",
+    "line": 1,
+    "excerpt": "Nur lokal. Passwort: ••••••••••••",
+    "detail": "key-value"
+   },
+   {
+    "rule": "codename",
+    "path": "IT/Namen/Code.md",
+    "line": 4,
+    "excerpt": "ssh SW-NAS01",
+    "detail": "SW-NAS01→Nebelhorn"
+   },
+   {
+    "rule": "codename",
+    "path": "IT/Namen/Code.md",
+    "line": 7,
+    "excerpt": "`Alter Öltank` und ZeroWRT.",
+    "detail": "ZeroWRT"
+   },
+   {
+    "rule": "codename",
+    "path": "IT/Namen/Code.md",
+    "line": 7,
+    "excerpt": "`Alter Öltank` und ZeroWRT.",
+    "detail": "Öltank→Tank"
+   },
+   {
+    "rule": "codename",
+    "path": "IT/Namen/Lang.md",
+    "line": 1,
+    "excerpt": "ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää SW-NAS01 …",
+    "detail": "SW-NAS01→Nebelhorn"
+   },
+   {
+    "rule": "codename",
+    "path": "IT/Namen/Links.md",
+    "line": 7,
+    "excerpt": "\u003cSW-NAS01.txt\u003e",
+    "detail": "SW-NAS01→Nebelhorn"
+   },
+   {
+    "rule": "codename",
+    "path": "IT/Namen/Links.md",
+    "line": 8,
+    "excerpt": "[SW-NAS01](x.md)",
+    "detail": "SW-NAS01→Nebelhorn"
+   },
+   {
+    "rule": "codename",
+    "path": "IT/Namen/Links.md",
+    "line": 9,
+    "excerpt": "[[Links|SW-NAS01]] und SW-NAS01",
+    "detail": "SW-NAS01→Nebelhorn"
+   },
+   {
+    "rule": "dead-link",
+    "path": "IT/Namen/Links.md",
+    "line": 4,
+    "excerpt": "[[SW-NAS01]]",
+    "detail": "SW-NAS01"
+   },
+   {
+    "rule": "dead-link",
+    "path": "IT/Namen/Links.md",
+    "line": 5,
+    "excerpt": "![[SW-NAS01 - Plan.png]]",
+    "detail": "SW-NAS01 - Plan.png"
+   },
+   {
+    "rule": "codename",
+    "path": "IT/Namen/Umlaute.md",
+    "line": 12,
+    "excerpt": "SW-NAS01 und Büro.Öl",
+    "detail": "Büro.Öl→B"
+   },
+   {
+    "rule": "codename",
+    "path": "IT/Namen/Umlaute.md",
+    "line": 7,
+    "excerpt": "SW-NAS01-alt",
+    "detail": "SW-NAS01→Nebelhorn"
+   },
+   {
+    "rule": "codename",
+    "path": "IT/Namen/Umlaute.md",
+    "line": 10,
+    "excerpt": "„SW-NAS01“",
+    "detail": "SW-NAS01→Nebelhorn"
+   },
+   {
+    "rule": "codename",
+    "path": "IT/Namen/Umlaute.md",
+    "line": 11,
+    "excerpt": "(SW-NAS01)",
+    "detail": "SW-NAS01→Nebelhorn"
+   },
+   {
+    "rule": "codename",
+    "path": "IT/Namen/Umlaute.md",
+    "line": 12,
+    "excerpt": "SW-NAS01 und Büro.Öl",
+    "detail": "SW-NAS01→Nebelhorn"
+   },
+   {
+    "rule": "review",
+    "path": "IT/Prüfung/Alt181.md",
+    "line": 1,
+    "excerpt": "letzte Prüfung: 2026-03-30",
+    "detail": "181"
+   },
+   {
+    "rule": "review",
+    "path": "IT/Prüfung/Kurz.md",
+    "line": 1,
+    "excerpt": "letzte Prüfung: 2020-01-05",
+    "detail": "2457"
+   },
+   {
+    "rule": "review",
+    "path": "IT/Prüfung/Quoted.md",
+    "line": 1,
+    "excerpt": "letzte Prüfung: 2020-02-29",
+    "detail": "2402"
+   }
+  ],
+  "summary": [
+   {
+    "rule": "secret",
+    "count": 7,
+    "paths": [
+     "IT/Alt/Deprecated.md",
+     "IT/Dienste/Nebelhorn/Nextcloud.md",
+     "IT/Geheim/Werte.md",
+     "IT/Lokal/Regeln.md"
+    ]
+   },
+   {
+    "rule": "codename",
+    "count": 19,
+    "paths": [
+     "IT/Alt/False.md",
+     "IT/Alt/Nicht.md",
+     "IT/Dienste/Kaputt.md",
+     "IT/Dienste/Nebelhorn/Nextcloud.md",
+     "IT/Geheim/Werte.md",
+     "IT/Geräte/Nebelhorn.md",
+     "IT/Namen/Code.md",
+     "IT/Namen/Lang.md",
+     "IT/Namen/Links.md",
+     "IT/Namen/Umlaute.md"
+    ]
+   },
+   {
+    "rule": "frontmatter",
+    "count": 7,
+    "paths": [
+     "IT/Dienste/Fehlt.md",
+     "IT/Dienste/Kaputt.md",
+     "IT/Dienste/Nebelhorn/Nextcloud.md",
+     "IT/Dienste/Teil.md",
+     "IT/Dienste/Web/Tief.md"
+    ]
+   },
+   {
+    "rule": "dead-link",
+    "count": 10,
+    "paths": [
+     "IT/Alt/Deprecated.md",
+     "IT/Anleitungen/Restore.md",
+     "IT/Dienste/Nebelhorn/Nextcloud.md",
+     "IT/Links/Tot.md",
+     "IT/Namen/Links.md"
+    ]
+   },
+   {
+    "rule": "compose",
+    "count": 2,
+    "paths": [
+     "IT/Compose/Voll.md",
+     "IT/Dienste/Nebelhorn/Immich.md"
+    ]
+   },
+   {
+    "rule": "review",
+    "count": 4,
+    "paths": [
+     "IT/Dienste/Nebelhorn/Nextcloud.md",
+     "IT/Prüfung/Alt181.md",
+     "IT/Prüfung/Kurz.md",
+     "IT/Prüfung/Quoted.md"
+    ]
+   }
+  ],
+  "notes": 36,
+  "clean": 14,
+  "conformity": 0.3888888888888889,
+  "checked": "2026-09-27T12:00:00Z"
+ }
+}

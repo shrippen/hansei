@@ -1,0 +1,43 @@
+# The Rust port of Hansei (issue #56). One crate per building block of ARCHITECTURE.md, so
+# the compiler checks the layers.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+print_stdout = "deny"
+print_stderr = "deny"
+
+[workspace.dependencies]
+hansei-config = { path = "crates/config" }
+hansei-diff = { path = "crates/diff" }
+hansei-files = { path = "crates/files" }
+hansei-redact = { path = "crates/redact" }
+hansei-testvault = { path = "crates/testvault" }
+hansei-vault = { path = "crates/vault" }
+getrandom = "0.3"
+jiff = { version = "0.2", default-features = false, features = ["std", "serde", "tz-system"] }
+keyring = { version = "3.6", default-features = false, features = ["async-secret-service", "async-io", "crypto-rust"] }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_norway = "0.9"
+sha2 = "0.10"
+tempfile = "3"
+thiserror = "2"
+# The system's certificate store: Andon and local models sit behind a home CA.
+ureq = { version = "3", default-features = false, features = ["rustls", "json", "gzip", "platform-verifier"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

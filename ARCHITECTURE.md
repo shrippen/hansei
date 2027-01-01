@@ -32,6 +32,13 @@ a terminal interface and scripts are its front ends.
 | `internal/demo/`, `demo/`, `kde/demo/` | The demo world with a scripted AI, only in a demo build; its start and screenshots. |
 | `contrib/`, `kde/dolphin/`, `kde/krunner/`, `scripts/`, `docs/`, `tools/` | systemd units; the Dolphin action; the KRunner plugin, which only starts the command `hansei auftrag`; release gate and Kante sync; landing page; the structure check (synced copy). |
 
+### The Rust port
+
+The Go code above moves to Rust (issue #56). Until the last step Go is what runs and ships.
+Each crate in `crates/` takes the task of the Go package of the same name; the compiler keeps
+the layers, as a crate reaches only what its `Cargo.toml` lists. New is `crates/files/`: it
+replaces a file in one step, for every crate that stores something.
+
 ## Layers
 
 ```
