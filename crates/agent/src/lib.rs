@@ -160,7 +160,7 @@ fn describe(run: &mut Run, file: &File) -> Result<String, hansei_vault::Error> {
         run.add_source(path);
     }
     let content = run.redactor.redact(&content);
-    let decisions = decisions(file);
+    let decisions = decisions(file, &run.redactor);
     Ok(format!(
         "<file path={shown} status=\"{status}\">\n<{tag}>\n{content}\n</{tag}>\n<decisions>\n{decisions}</decisions>\n</file>\n"
     ))
@@ -210,23 +210,32 @@ pub fn reader_of(provider: &dyn Provider) -> Reader {
     }
 }
 
-/// Your decisions on the current version, for the model.
-fn decisions(file: &File) -> String {
+/// Your decisions on the current version, for the model. The lines are hidden as part of their
+/// text: on its own, one of a private key looks harmless.
+fn decisions(file: &File, redactor: &Redactor) -> String {
+    let old_lines = redactor.redact_lines(&file.base);
+    let new_lines = redactor.redact_lines(file.content());
+    let shown = |lines: &[String], start: usize, count: usize| {
+        let lines = lines.iter().skip(start).take(count);
+        let lines: Vec<&str> = lines.map(|line| line.trim_end_matches('\r')).collect();
+        quoted(&lines.join("\n"))
+    };
+
     let mut out = String::new();
     for hunk in &file.diff().hunks {
         let decision = file.decision(&hunk.id);
         if decision == Decision::Pending {
             continue;
         }
-        let old = quoted(&hunk.old_lines.join("\n"));
-        let new = quoted(&hunk.new_lines.join("\n"));
+        let old = shown(&old_lines, hunk.old_start, hunk.old_lines.len());
+        let new = shown(&new_lines, hunk.new_start, hunk.new_lines.len());
         let _ = write!(out, "- {}: {old} → {new}", decision.as_str());
         if let Some(reason) = file.reasons.get(&hunk.id).filter(|r| !r.is_empty()) {
-            let _ = write!(out, " (reason: {reason})");
+            let _ = write!(out, " (reason: {})", redactor.redact(reason));
         }
         out.push('\n');
     }
-    Redactor::new().redact(&out)
+    out
 }
 
 fn place(message: &Message) -> String {

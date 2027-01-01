@@ -82,16 +82,11 @@ pub fn find(text: &str) -> Vec<Match> {
             add(range, Kind::UrlCreds);
         }
     }
-    for found in patterns::KEY_VALUE.captures_iter(text) {
-        if let Some(range) = key_value(text, &found) {
-            add(range, Kind::KeyValue);
-        }
+    for range in key_values(text) {
+        add(range, Kind::KeyValue);
     }
-    for range in values(&patterns::TABLE, text, 1) {
-        let value = text[range.clone()].trim();
-        if is_secret(value) && !value.contains(' ') {
-            add(range, Kind::Table);
-        }
+    for range in cells(text) {
+        add(range, Kind::Table);
     }
     merge(out)
 }
@@ -107,13 +102,50 @@ fn values<'t>(
         .filter_map(move |found| found.get(group).map(|m| m.range()))
 }
 
-/// The value of a "key: value" line, unless the key only names a setting, e.g. `token_url`.
-fn key_value(text: &str, found: &Captures) -> Option<Range<usize>> {
-    let key = found.get(1)?.as_str().trim();
+/// The secret values of all "key: value" lines. More keys may follow in the same line, e.g.
+/// `Passwort: none, Token: geheim123`.
+fn key_values(text: &str) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(found) = patterns::KEY_VALUE.captures(&text[at..]) {
+        let (Some(whole), Some(key)) = (found.get(0), found.get(1)) else {
+            break;
+        };
+        at += whole.end();
+        if let Some(value) = key_value(text, key.as_str(), at) {
+            at = value.end;
+            out.push(value);
+        }
+    }
+    out
+}
+
+/// The secret cells right of a key. The border behind a cell may be the one before the next key.
+fn cells(text: &str) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(found) = patterns::TABLE.captures_at(text, at) {
+        let (Some(row), Some(cell)) = (found.get(0), found.get(1)) else {
+            break;
+        };
+        at = row.end() - 1;
+        let value = cell.as_str().trim();
+        if is_secret(value) && !value.contains(' ') {
+            out.push(cell.range());
+        }
+    }
+    out
+}
+
+/// The value of a "key: value" line, which starts at `from`, unless the key only names a
+/// setting, e.g. `token_url`.
+fn key_value(text: &str, key: &str, from: usize) -> Option<Range<usize>> {
+    let key = key.trim();
     if patterns::SETTING_KEY.is_match(key) && !patterns::WEBHOOK.is_match(key) {
         return None;
     }
-    let range = line_value(text, found.get(2)?.range());
+    let end = text[from..].find('\n').map_or(text.len(), |at| from + at);
+    let range = line_value(text, from..end);
     is_secret(&text[range.clone()]).then_some(range)
 }
 
