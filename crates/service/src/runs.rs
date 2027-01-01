@@ -1,15 +1,18 @@
 //! The AI runs in the background.
 
 use std::collections::HashMap;
+use std::thread;
 
 use hansei_agent::{Env, Outcome};
+use hansei_batch::Status;
 use hansei_llm::{Cancel, Provider};
 
 use crate::costs::LiveCost;
 use crate::service::locked;
-use crate::{Event, EventKind, Service};
+use crate::{Error, Event, EventKind, Result, Service};
 
 const PROGRESS_MAX: usize = 140;
+const PANIC: &str = "panic";
 
 struct Running {
     cancel: Cancel,
@@ -47,6 +50,9 @@ struct Ending {
 
 impl Drop for Ending {
     fn drop(&mut self) {
+        if thread::panicking() {
+            self.service.end_panicked(&self.id);
+        }
         locked(&self.service.0.runs).running.remove(&self.id);
         self.service.publish(&Event::batch(&self.id));
     }
@@ -57,19 +63,51 @@ impl Service {
         locked(&self.0.runs).is_running(id)
     }
 
-    /// Runs `work` in the background and tracks it for closing and cancelling.
-    pub(crate) fn start(&self, id: &str, work: impl FnOnce(&Service, &Cancel) + Send + 'static) {
+    /// Runs `work` in the background and tracks it for closing and cancelling. A service that
+    /// closes takes no run any more: closing would not wait for it.
+    pub(crate) fn start(
+        &self,
+        id: &str,
+        work: impl FnOnce(&Service, &Cancel) + Send + 'static,
+    ) -> Result<()> {
+        // Held until the thread is known, so closing sees both or neither.
+        let mut runs = locked(&self.0.runs);
+        self.refuse_if_closed()?;
         let cancel = Cancel::default();
         let run = Running {
             cancel: cancel.clone(),
             reason: None,
         };
-        locked(&self.0.runs).running.insert(id.to_owned(), run);
+        runs.running.insert(id.to_owned(), run);
         let ending = Ending {
             service: self.clone(),
             id: id.to_owned(),
         };
         self.spawn(move || work(&ending.service, &cancel));
+        Ok(())
+    }
+
+    pub(crate) fn refuse_if_closed(&self) -> Result<()> {
+        if self.is_closed() {
+            return Err(Error::Closed);
+        }
+        Ok(())
+    }
+
+    /// A batch whose run panicked says so; it must not look at work forever.
+    fn end_panicked(&self, id: &str) {
+        locked(&self.0.runs).live.remove(id);
+        let mut store = self.store();
+        let Ok(batch) = store.get_mut(id) else {
+            return;
+        };
+        if batch.status == Status::Working {
+            batch.status = Status::Failed;
+        }
+        batch.error = self.text("failed", &[&PANIC]);
+        batch.revising = false;
+        batch.progress.clear();
+        self.raise(self.save(&mut store, id));
     }
 
     /// Stops a run; `reason` is what the batch shows as its error, None for a stop by hand.

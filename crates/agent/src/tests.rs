@@ -215,3 +215,45 @@ fn a_run_without_result_is_an_error() {
     let (out, _) = play(vec![(specs::LIST_NOTES, json!({}))]);
     assert!(matches!(out.error, Some(crate::Error::Nothing)));
 }
+
+/// A name keeps its combining characters in the prompt, so the model can ask for the note.
+#[test]
+fn a_prompt_names_notes_as_they_are() {
+    const NOTE: &str = "IT/⚠\u{fe0f} Gera\u{308}te.md";
+    let (test, vault) = open(|_| {});
+    let (script, seen) = listening();
+    let mut file = File::new(NOTE, "alte Gera\u{308}te \"A\"\n", false);
+    file.add_version(Version {
+        content: "neue Gera\u{308}te \"B\"\n".into(),
+        ..Version::default()
+    });
+    let hunk = file.diff().hunks[0].id.clone();
+    file.decisions
+        .insert(hunk, hansei_batch::Decision::Accepted);
+    let batch = Batch {
+        files: vec![file],
+        ..Batch::default()
+    };
+    let out = with_env(&test, &vault, &script, |env| {
+        revise(env, &batch, &Message::default())
+    });
+    assert!(out.error.is_none(), "{:?}", out.error);
+    let seen = seen.lock().unwrap();
+    assert!(seen.contains(&format!("path=\"{NOTE}\"")), "{seen}");
+    let change = "\"alte Gera\u{308}te \\\"A\\\"\" → \"neue Gera\u{308}te \\\"B\\\"\"";
+    assert!(seen.contains(change), "{seen}");
+}
+
+/// A field that is null counts as missing, also inside of a change.
+#[test]
+fn null_is_missing() {
+    const NOTE: &str = "IT/Geräte/Nebelhorn.md";
+    let change = json!({"before": "a", "after": "b", "reason": "r", "rule": null});
+    let edit = json!({"path": NOTE, "content": "neu\n", "summary": "s", "changes": [change]});
+    let (out, answers) = play(vec![
+        (specs::READ_NOTE, json!({"path": NOTE})),
+        (specs::PROPOSE_EDIT, edit),
+    ]);
+    assert!(!answers[1].1, "{answers:?}");
+    assert_eq!(out.proposals[0].changes[0].reason, "r");
+}

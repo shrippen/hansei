@@ -279,3 +279,60 @@ fn running_batch_is_closed() {
     );
     assert!(accept(&s, &id, NEXTCLOUD).written);
 }
+
+/// A task that comes while the service closes is refused: a late run would write into a
+/// folder another process may own by then.
+#[test]
+fn closing_takes_no_task() {
+    let s = open();
+    s.brain.swap(|cancel, _, _| {
+        while !cancel.is_cancelled() {
+            thread::sleep(POLL);
+        }
+        thread::sleep(Duration::from_millis(200)); // closing waits for this run
+        Err(LlmError::Cancelled)
+    });
+    let id = task(&s, "Secrets").id;
+    let closing = s.service.clone();
+    let closing = thread::spawn(move || closing.close());
+    eventually("closing", || s.is_closed());
+
+    let input = TaskInput {
+        instruction: "Zu spät".into(),
+        ..TaskInput::default()
+    };
+    assert!(matches!(s.task(input), Err(crate::Error::Closed)));
+    let late = s.feedback(comment(&id, "Zu spät"));
+    assert!(matches!(
+        late,
+        Err(crate::Error::Closed | crate::Error::Running)
+    ));
+    closing.join().unwrap();
+    assert_eq!(s.batches().unwrap().len(), 1);
+}
+
+/// A run that panics ends its batch with an error instead of leaving it at work.
+#[test]
+fn panic_ends_the_batch() {
+    let s = open();
+    let id = task(&s, "Secrets").id;
+    wait(&s, &id);
+    s.brain.swap(|_, _, _| panic!("kaputt"));
+    let failed = task(&s, "Noch eins").id;
+    let view = wait(&s, &failed);
+    assert_eq!(view.batch.status, Status::Failed);
+    assert!(view.batch.error.contains("fehlgeschlagen"), "{view:?}");
+
+    s.feedback(comment(&id, "Borg")).unwrap();
+    let view = wait(&s, &id);
+    assert_eq!(view.batch.status, Status::Review);
+    assert!(view.batch.error.contains("fehlgeschlagen"), "{view:?}");
+}
+
+/// The provisional title is cut without a space before the "…".
+#[test]
+fn title_is_cut_clean() {
+    let s = open();
+    let long = format!("{} {}", "a".repeat(47), "b".repeat(9));
+    assert_eq!(task(&s, &long).title, format!("{}…", "a".repeat(47)));
+}

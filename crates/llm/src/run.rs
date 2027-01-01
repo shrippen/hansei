@@ -44,7 +44,7 @@ impl Cancel {
             .enable_all()
             .build()
             .map_err(|e| Error::Provider(e.to_string()))?;
-        runtime.block_on(async {
+        let result = runtime.block_on(async {
             tokio::select! {
                 biased;
                 () = self.token.cancelled() => Err(Error::Cancelled),
@@ -53,7 +53,10 @@ impl Cancel {
                 }
                 result = work => result,
             }
-        })
+        });
+        // Does not wait for a thread that still looks up a name.
+        runtime.shutdown_background();
+        result
     }
 }
 

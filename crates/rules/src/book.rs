@@ -56,9 +56,18 @@ pub fn rulebook(vault: &Vault, config: &Config, folders: &[String], reader: Read
     book
 }
 
-/// A path in quotes, as Go wrote it. `{:?}` would escape the combining marks of a
-/// decomposed "ü".
-pub(crate) fn quoted(path: &str) -> String {
-    let escaped = path.replace('\\', "\\\\").replace('"', "\\\"");
-    format!("\"{escaped}\"")
+/// A text in quotes for a prompt. `{:?}` would also escape the combining marks of a decomposed
+/// "ü" or an emoji, and the model could not ask for a note by its name.
+#[must_use]
+pub fn quoted(text: &str) -> String {
+    let mut out = String::from('"');
+    for c in text.chars() {
+        if matches!(c, '"' | '\\') || c.is_control() {
+            out.extend(c.escape_default());
+        } else {
+            out.push(c);
+        }
+    }
+    out.push('"');
+    out
 }

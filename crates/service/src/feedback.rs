@@ -16,6 +16,7 @@ const REVISION_NOTE: &str = "feedback";
 impl Service {
     /// Stores your message and lets the AI revise the batch.
     pub(crate) fn revise_batch(&self, input: FeedbackInput) -> Result<Message> {
+        self.refuse_if_closed()?;
         let text = input.text.trim().to_owned();
         if text.is_empty() && input.quick.is_empty() {
             return Err(Error::text("empty feedback"));
@@ -47,7 +48,7 @@ impl Service {
             let error = service.run_error(&run, &outcome);
             let cost = service.record_cost(&run, provider, outcome.usage);
             service.end_revision(&run, outcome, cost, error);
-        });
+        })?;
 
         if wants_rule {
             self.raise(self.rule_batch(&id, &text).map(drop));

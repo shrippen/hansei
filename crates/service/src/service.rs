@@ -67,8 +67,8 @@ impl Default for Options {
 #[derive(Clone)]
 pub struct Service(pub(crate) Arc<Core>);
 
-/// Locks are taken in this order: store, runs, then the others, which nobody holds while
-/// calling something that locks.
+/// Locks are taken in this order: `report` or `providers`, then `store`, then `runs`, then the
+/// others. Who holds one never takes one before it.
 pub(crate) struct Core {
     /// Swapped as a whole when the settings change; a run keeps the one it began with.
     config: RwLock<Arc<Config>>,
@@ -146,7 +146,8 @@ impl Service {
             return;
         }
         locked(&self.0.runs).cancel_all();
-        for thread in std::mem::take(&mut *locked(&self.0.threads)) {
+        let threads = std::mem::take(&mut *locked(&self.0.threads));
+        for thread in threads {
             let _ = thread.join();
         }
         self.0.sender.finish();

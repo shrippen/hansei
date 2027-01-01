@@ -10,7 +10,6 @@ use hansei_llm::{Provider, Usage};
 use hansei_rules::rulebook;
 
 use crate::costs::PER_MILLION;
-use crate::runs::shortened;
 use crate::{BatchSummary, Error, Estimate, Event, Result, Service, TaskInput};
 
 const CHARS_PER_TOKEN: usize = 4;
@@ -32,6 +31,7 @@ impl Service {
     /// Starts a task for a batch with a known origin: `batch` brings the source and, if
     /// known, title, topic and rule. They are part of the first save.
     pub(crate) fn launch(&self, input: &TaskInput, mut batch: Batch) -> Result<BatchSummary> {
+        self.refuse_if_closed()?;
         let instruction = input.instruction.trim().to_owned();
         if instruction.is_empty() {
             return Err(Error::text("empty task"));
@@ -66,7 +66,7 @@ impl Service {
                 work(env, &instruction, &scope)
             });
             service.finish_create(&run, provider, outcome);
-        });
+        })?;
         Ok(summary)
     }
 
@@ -256,7 +256,10 @@ pub(crate) fn add_questions(batch: &mut Batch, questions: Vec<String>) {
 /// Cuts a task to a provisional title until the AI names the batch.
 fn short_title(instruction: &str) -> String {
     let line = instruction.lines().next().unwrap_or_default().trim();
-    shortened(line, TITLE_MAX)
+    match line.char_indices().nth(TITLE_MAX) {
+        Some((end, _)) => format!("{}…", line[..end].trim_end()),
+        None => line.to_owned(),
+    }
 }
 
 /// The batch of a task built from a finding or a rule.

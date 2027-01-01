@@ -20,7 +20,7 @@ use hansei_batch::{Batch, Change, Decision, File, FileStatus, Message, Scope};
 use hansei_config::Config;
 use hansei_llm::{Cancel, Event, Provider, Usage};
 use hansei_redact::Redactor;
-use hansei_rules::Reader;
+use hansei_rules::{Reader, quoted};
 use hansei_vault::Vault;
 use jiff::Zoned;
 
@@ -142,10 +142,11 @@ pub fn revise(env: &Env, batch: &Batch, feedback: &Message) -> Outcome {
 /// A note of the batch for the prompt: what is proposed or, once written, the note as it is.
 fn describe(run: &mut Run, file: &File) -> Result<String, hansei_vault::Error> {
     let (path, status) = (&file.path, file.status.as_str());
+    let shown = quoted(path);
     run.remember(path, &file.base, file.exists);
     if run.is_withheld(path) {
         return Ok(format!(
-            "<file path={path:?} status={status:?}>not for this model; leave it</file>\n"
+            "<file path={shown} status=\"{status}\">not for this model; leave it</file>\n"
         ));
     }
 
@@ -161,7 +162,7 @@ fn describe(run: &mut Run, file: &File) -> Result<String, hansei_vault::Error> {
     let content = run.redactor.redact(&content);
     let decisions = decisions(file);
     Ok(format!(
-        "<file path={path:?} status={status:?}>\n<{tag}>\n{content}\n</{tag}>\n<decisions>\n{decisions}</decisions>\n</file>\n"
+        "<file path={shown} status=\"{status}\">\n<{tag}>\n{content}\n</{tag}>\n<decisions>\n{decisions}</decisions>\n</file>\n"
     ))
 }
 
@@ -217,8 +218,9 @@ fn decisions(file: &File) -> String {
         if decision == Decision::Pending {
             continue;
         }
-        let (old, new) = (hunk.old_lines.join("\n"), hunk.new_lines.join("\n"));
-        let _ = write!(out, "- {}: {old:?} → {new:?}", decision.as_str());
+        let old = quoted(&hunk.old_lines.join("\n"));
+        let new = quoted(&hunk.new_lines.join("\n"));
+        let _ = write!(out, "- {}: {old} → {new}", decision.as_str());
         if let Some(reason) = file.reasons.get(&hunk.id).filter(|r| !r.is_empty()) {
             let _ = write!(out, " (reason: {reason})");
         }

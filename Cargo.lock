@@ -991,6 +991,7 @@ dependencies = [
  "hansei-secrets",
  "hansei-service",
  "hansei-testvault",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",

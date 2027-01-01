@@ -11,6 +11,7 @@ mod claude;
 mod openai;
 mod run;
 mod script;
+mod sparse;
 #[cfg(test)]
 mod tests;
 
@@ -18,6 +19,7 @@ pub use claude::Claude;
 pub use openai::{OpenAi, is_local_url};
 pub use run::Cancel;
 pub use script::{Call, Prompt, Script};
+pub use sparse::without_nulls;
 
 use serde_json::{Map, Value};
 

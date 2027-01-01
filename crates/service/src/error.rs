@@ -6,6 +6,9 @@ pub enum Error {
     /// Another Hansei process already owns the data folder (usually the daemon).
     #[error("service: another Hansei process is running")]
     Busy,
+    /// The service is shutting down.
+    #[error("service: Hansei is shutting down")]
+    Closed,
     /// The path is not part of the batch.
     #[error("service: file is not part of this batch")]
     NoFile,

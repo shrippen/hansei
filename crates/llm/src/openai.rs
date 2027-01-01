@@ -2,11 +2,12 @@ use std::time::Duration;
 
 use hansei_config as config;
 use reqwest::{Client, RequestBuilder, Url};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::claude::chain;
-use crate::{Cancel, Error, Event, Provider, Request, ToolSpec, Usage, call_tool};
+use crate::{Cancel, Error, Event, Provider, Request, ToolSpec, Usage, call_tool, without_nulls};
 
 const CHAT_PATH: &str = "/chat/completions";
 const MODELS_PATH: &str = "/models";
@@ -33,6 +34,7 @@ pub fn is_local_url(raw: &str) -> bool {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Message {
+    #[serde(default = "assistant")]
     role: String,
     content: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -52,6 +54,7 @@ struct ToolCall {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Function {
+    #[serde(default)]
     name: String,
     #[serde(default)]
     arguments: String,
@@ -96,6 +99,7 @@ struct ModelList {
 
 #[derive(Deserialize)]
 struct Model {
+    #[serde(default)]
     id: String,
 }
 
@@ -150,7 +154,7 @@ impl OpenAi {
         let raw = self
             .send(client.post(self.url(CHAT_PATH)).json(&body))
             .await?;
-        let response: Response = serde_json::from_slice(&raw).map_err(|e| failed(&e))?;
+        let response: Response = read(&raw)?;
         match response.error {
             Some(error) => Err(Error::Provider(format!(
                 "{}: {}",
@@ -238,10 +242,21 @@ impl Provider for OpenAi {
         Some(cancel.block_on(async {
             let request = self.client()?.get(self.url(MODELS_PATH));
             let raw = self.send(request).await?;
-            let list: ModelList = serde_json::from_slice(&raw).map_err(|e| failed(&e))?;
+            let list: ModelList = read(&raw)?;
             Ok(list.data.into_iter().map(|m| m.id).collect())
         }))
     }
+}
+
+/// The role of an answer that does not name one.
+fn assistant() -> String {
+    "assistant".to_owned()
+}
+
+/// Reads an answer; some servers send null for what they leave out.
+fn read<T: DeserializeOwned>(raw: &[u8]) -> Result<T, Error> {
+    let answer: Value = serde_json::from_slice(raw).map_err(|e| failed(&e))?;
+    serde_json::from_value(without_nulls(answer)).map_err(|e| failed(&e))
 }
 
 /// Runs a tool and returns its result as a message.

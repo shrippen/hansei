@@ -13,7 +13,7 @@ use hansei_config::{Config, check_on};
 use hansei_vault::{Note, Vault};
 use jiff::{Timestamp, Zoned};
 
-pub use book::{Book, Reader, rulebook};
+pub use book::{Book, Reader, quoted, rulebook};
 use checks::Codename;
 pub use checks::{outside_links, word_re};
 pub use model::{Finding, Id, ORDER, Report, Summary};

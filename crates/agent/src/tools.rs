@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use hansei_batch::{Change, FileStatus};
 use hansei_config::within;
-use hansei_llm::{ToolSpec, Tools};
+use hansei_llm::{ToolSpec, Tools, without_nulls};
 use hansei_vault::check_path;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -81,12 +81,8 @@ impl Tools for Run<'_> {
 
 /// Reads the input of a tool; a field that is null counts as missing.
 fn parse<T: DeserializeOwned>(input: &Map<String, Value>) -> Result<T, String> {
-    let given = input
-        .iter()
-        .filter(|(_, value)| !value.is_null())
-        .map(|(key, value)| (key.clone(), value.clone()))
-        .collect();
-    serde_json::from_value(Value::Object(given)).map_err(|error| error.to_string())
+    let given = without_nulls(Value::Object(input.clone()));
+    serde_json::from_value(given).map_err(|error| error.to_string())
 }
 
 impl Run<'_> {

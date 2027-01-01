@@ -303,3 +303,40 @@ fn long_texts_are_cut_at_a_character() {
     assert_eq!(short_input("{ \"a\":\n  1 }"), "{ \"a\": 1 }");
     assert_eq!(short_input(&"ä".repeat(121)), "ä".repeat(120) + "…");
 }
+
+/// Looking up a name blocks a thread of its own; a stopped run does not wait for it.
+#[test]
+fn a_blocked_lookup_does_not_hold_a_run() {
+    let start = Instant::now();
+    let result: Result<(), Error> = Cancel::after(Duration::from_millis(50)).block_on(async {
+        let lookup = tokio::task::spawn_blocking(|| thread::sleep(Duration::from_secs(3)));
+        lookup.await.map_err(|e| Error::Provider(e.to_string()))
+    });
+    assert!(matches!(result, Err(Error::Timeout(_))), "{result:?}");
+    assert!(start.elapsed() < Duration::from_secs(1));
+}
+
+/// Servers leave fields out or send null for them.
+#[test]
+fn openai_takes_sparse_answers() {
+    let call = json!({"id": null, "type": null, "function": {"name": "echo", "arguments": "{\"text\":null}"}});
+    let first = json!({"choices": [{"message": {"tool_calls": [call]}}],
+        "usage": {"prompt_tokens": 3, "completion_tokens": null}});
+    let second = json!({"choices": [{"message": {"content": "done"}}], "usage": null});
+    let (url, asked) = serve(vec![(JSON, first.to_string()), (JSON, second.to_string())]);
+    let provider = OpenAi::new(configured(&url), String::new());
+    let (result, usage, _) = run(&provider, &mut Echo::default());
+    assert_eq!(result.unwrap(), "done");
+    assert_eq!((usage.input, usage.output), (3, 0));
+    asked.recv().unwrap();
+    assert_eq!(asked.recv().unwrap().1["messages"][2]["role"], "assistant");
+
+    let broken = json!({"choices": null, "error": {"message": "boom"}}).to_string();
+    let empty = json!({"data": null}).to_string();
+    let (url, _asked) = serve(vec![(JSON, broken), (JSON, empty)]);
+    let provider = OpenAi::new(configured(&url), String::new());
+    let (result, ..) = run(&provider, &mut Echo::default());
+    assert!(result.unwrap_err().to_string().contains("boom"));
+    let models = provider.models(&Cancel::default()).unwrap().unwrap();
+    assert!(models.is_empty());
+}

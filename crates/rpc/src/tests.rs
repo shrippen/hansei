@@ -5,6 +5,7 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::channel;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -231,4 +232,44 @@ fn names_what_is_wrong() {
     assert_eq!(code(&call("batch", "{}")), Code::Internal as i32);
     assert_eq!(daemon.raw(&call("hello", "null"))["result"]["protocol"], 1);
     assert_eq!(daemon.raw(&call("hello", "null"))["id"], "a");
+}
+
+/// Closing ends `serve` even if the socket is gone from its place or belongs to another
+/// server, whose socket stays.
+#[test]
+fn closes_without_its_socket() {
+    for is_replaced in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let daemon = Daemon::start();
+        let socket = dir.path().join("x.sock");
+        let listen = || Server::listen(Arc::new(daemon.service.clone()), &socket).unwrap();
+        let server = listen();
+        fs::remove_file(&socket).unwrap();
+        let other = is_replaced.then(listen);
+
+        let (sender, ended) = channel();
+        let serving = server.clone();
+        thread::spawn(move || sender.send(serving.serve().is_ok()));
+        thread::sleep(Duration::from_millis(50)); // until it waits for a client
+        server.close();
+        assert_eq!(ended.recv_timeout(PATIENCE), Ok(true), "{is_replaced}");
+        assert_eq!(socket.exists(), is_replaced);
+        drop(other);
+    }
+}
+
+/// Only the socket is created; what lies beside it stays.
+#[test]
+fn keeps_its_neighbours() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = Daemon::start();
+    let kept = dir.path().join("h.new/keep.txt");
+    fs::create_dir(kept.parent().unwrap()).unwrap();
+    fs::write(&kept, "x").unwrap();
+    let socket = dir.path().join("h.sock");
+    Server::listen(Arc::new(daemon.service.clone()), &socket)
+        .unwrap()
+        .close();
+    assert!(kept.exists());
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }

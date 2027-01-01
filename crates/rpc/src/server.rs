@@ -1,8 +1,8 @@
 use std::collections::HashMap;
-use std::fs::{self, DirBuilder, Permissions};
+use std::fs::{self, Permissions};
 use std::io::{self, BufReader};
 use std::net::Shutdown;
-use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -32,20 +32,21 @@ pub enum Error {
 /// nobody else can connect before. Not with umask: that would also take the rights of folders
 /// and files other threads create meanwhile.
 fn bind(path: &Path) -> io::Result<UnixListener> {
-    let dir = path.with_extension("new");
-    let _ = fs::remove_dir_all(&dir); // left from a crash
-    DirBuilder::new().mode(PRIVATE_DIR).create(&dir)?;
-    let bound = bind_in(&dir, path);
-    fs::remove_dir_all(&dir)?;
-    bound
-}
-
-fn bind_in(dir: &Path, path: &Path) -> io::Result<UnixListener> {
-    let fresh = dir.join("s"); // short: the path of a socket has at most 107 bytes
+    let dir = tempfile::Builder::new()
+        .prefix(".h") // short: the path of a socket has at most 107 bytes
+        .permissions(Permissions::from_mode(PRIVATE_DIR))
+        .tempdir_in(path.parent().unwrap_or(path))?;
+    let fresh = dir.path().join("s");
     let listener = UnixListener::bind(&fresh)?;
     fs::set_permissions(&fresh, Permissions::from_mode(SOCKET_MODE))?;
     fs::rename(&fresh, path)?;
     Ok(listener)
+}
+
+/// Which file lies at a path: device and inode.
+fn file_id(path: &Path) -> Option<(u64, u64)> {
+    let meta = fs::symlink_metadata(path).ok()?;
+    Some((meta.dev(), meta.ino()))
 }
 
 /// Who is connected.
@@ -61,6 +62,8 @@ struct Shared {
     api: Arc<dyn Api>,
     listener: UnixListener,
     path: PathBuf,
+    /// Which file the socket is, to remove only the own one.
+    file: Option<(u64, u64)>,
     clients: Mutex<Clients>,
 }
 
@@ -79,6 +82,7 @@ impl Server {
             api,
             listener,
             path: path.to_owned(),
+            file: file_id(path),
             clients: Mutex::new(Clients {
                 streams: HashMap::new(),
                 last_id: 0,
@@ -133,8 +137,11 @@ impl Server {
                 let _ = stream.shutdown(Shutdown::Both);
             }
         }
-        let _ = UnixStream::connect(&self.0.path); // wakes `serve`
-        let _ = fs::remove_file(&self.0.path);
+        // Ends a waiting `accept`, wherever the socket is by now.
+        let _ = rustix::net::shutdown(&self.0.listener, rustix::net::Shutdown::Both);
+        if file_id(&self.0.path) == self.0.file {
+            let _ = fs::remove_file(&self.0.path);
+        }
     }
 
     /// How long no client has been connected.

@@ -9,14 +9,15 @@ publish.workspace = true
 hansei-batch.workspace = true
 hansei-diff.workspace = true
 hansei-service.workspace = true
+rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
 hansei-secrets.workspace = true
 hansei-testvault.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true
