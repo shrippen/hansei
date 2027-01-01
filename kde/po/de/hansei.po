@@ -1530,7 +1530,7 @@ msgstr "Ganze Datei"
 msgid "No difference"
 msgstr "Kein Unterschied"
 
-#: qml/components/Store.qml:1
+#: qml/components/Store.qml:94
 msgid ""
 "The Hansei service does not answer. Start “hansei daemon” in a terminal to "
 "see why."
