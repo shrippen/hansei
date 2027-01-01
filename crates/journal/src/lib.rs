@@ -149,7 +149,9 @@ impl Journal {
         } else {
             text
         };
-        Ok(log.write_all(text.as_bytes())?)
+        log.write_all(text.as_bytes())?;
+        // On the disk before the note changes, also if the power fails.
+        Ok(log.sync_data()?)
     }
 }
 

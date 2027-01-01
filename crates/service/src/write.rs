@@ -3,6 +3,7 @@
 use hansei_batch::{Author, Batch, Decision, File, FileStatus, Status, Store, Version};
 use hansei_journal::Entry;
 use hansei_vault::hash;
+use jiff::Timestamp;
 
 use crate::flow::{next_file, next_hunk};
 use crate::own::{OwnEdit, decide_own};
@@ -189,8 +190,8 @@ impl Service {
         if existed {
             add_sources(batch, [path]);
         }
-        self.0.vault.write(path, &after)?;
         let now = self.timestamp();
+        // The journal comes first: a note never changes without an entry to take it back with.
         let entry = self.0.journal.add(Entry {
             batch: batch.id.clone(),
             title: batch.title.clone(),
@@ -198,17 +199,29 @@ impl Service {
             existed,
             before: current,
             after_hash: hash(&after),
-            after,
+            after: after.clone(),
             time: now,
             follows,
             ..Entry::default()
         })?;
+        if let Err(error) = self.0.vault.write(path, &after) {
+            return Err(self.unwritten(&entry, now, error.into()));
+        }
+
         let file = file_mut(batch, path)?;
         file.status = FileStatus::Applied;
         file.applied = Some(now);
         file.journal = entry;
         self.forget_report();
         Ok(Fate::Written)
+    }
+
+    /// Takes back the entry of a write that failed. If that fails as well, the error names both.
+    fn unwritten(&self, entry: &str, now: Timestamp, error: Error) -> Error {
+        match self.0.journal.mark_undone(entry, now) {
+            Ok(()) => error,
+            Err(unmarked) => Error::Text(format!("{error} · {unmarked}")),
+        }
     }
 
     /// Replaces the new side of one change with your own text; this creates a version.

@@ -235,3 +235,63 @@ fn failed_action_changes_nothing() {
         v.thread.len()
     );
 }
+
+/// A note must not change without an entry to take it back with.
+#[test]
+fn a_failing_journal_leaves_the_note() {
+    let s = open();
+    let b = wait(&s, &task(&s, "Secrets").id);
+    let hunk = file_view(&s, &b.batch.id, NEXTCLOUD).hunks[0].id.clone();
+    let before = read(&s.path(NEXTCLOUD));
+    let log = s.data.path().join("journal.yaml");
+    fs::create_dir(&log).unwrap();
+
+    let accept = || s.decide(&b.batch.id, NEXTCLOUD, &hunk, Decision::Accepted, "");
+    assert!(accept().is_err());
+    assert_eq!(read(&s.path(NEXTCLOUD)), before);
+
+    fs::remove_dir(&log).unwrap();
+    assert!(accept().unwrap().written);
+    s.undo_batch(&b.batch.id).unwrap();
+    assert_eq!(read(&s.path(NEXTCLOUD)), before);
+}
+
+/// A note that could not be written does not count as written.
+#[test]
+fn a_failing_write_is_taken_back() {
+    let s = open();
+    let b = wait(&s, &task(&s, "Secrets").id);
+    let hunk = file_view(&s, &b.batch.id, NEXTCLOUD).hunks[0].id.clone();
+    let before = read(&s.path(NEXTCLOUD));
+    let tmp = s.path(NEXTCLOUD).with_file_name(".Nextcloud.md.hansei-tmp");
+    fs::create_dir(&tmp).unwrap();
+
+    let accepted = s.decide(&b.batch.id, NEXTCLOUD, &hunk, Decision::Accepted, "");
+    assert!(accepted.is_err());
+    assert_eq!(read(&s.path(NEXTCLOUD)), before);
+    let journal = s.journal(0).unwrap();
+    assert!(journal.len() == 1 && journal[0].undone, "{journal:?}");
+}
+
+/// The note is restored but the journal cannot say so: trying again finishes the undo.
+#[test]
+fn an_undo_can_be_finished() {
+    let s = open();
+    let b = wait(&s, &task(&s, "Secrets").id);
+    let hunk = file_view(&s, &b.batch.id, NEXTCLOUD).hunks[0].id.clone();
+    let before = read(&s.path(NEXTCLOUD));
+    s.decide(&b.batch.id, NEXTCLOUD, &hunk, Decision::Accepted, "")
+        .unwrap();
+    let log = s.data.path().join("journal.yaml");
+    let kept = s.data.path().join("kept.yaml");
+    fs::rename(&log, &kept).unwrap();
+    fs::create_dir(&log).unwrap();
+
+    assert!(s.undo_batch(&b.batch.id).is_err());
+    assert_eq!(read(&s.path(NEXTCLOUD)), before);
+
+    fs::remove_dir(&log).unwrap();
+    fs::rename(&kept, &log).unwrap();
+    s.undo_batch(&b.batch.id).unwrap();
+    assert!(s.journal(0).unwrap()[0].undone);
+}

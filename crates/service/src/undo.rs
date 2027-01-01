@@ -174,17 +174,20 @@ impl Service {
             .map_err(|_| self.error("stale", &[&file.path]))
     }
 
-    /// Puts the text before a write back, if nobody changed the note since.
+    /// Puts the text before a write back, if nobody changed the note since. If it is back
+    /// already, e.g. because the journal failed after an undo, only the journal is missing.
     fn undo_write(&self, entry: &Entry) -> Result<()> {
         let path = entry.path.as_str();
-        let current = self.0.vault.read(path)?.unwrap_or_default();
-        if hash(&current) != entry.after_hash {
-            return Err(self.error("changedSince", &[&path]));
-        }
-        if entry.existed {
-            self.0.vault.write(path, &entry.before)?;
-        } else {
-            self.0.vault.remove(path)?;
+        let current = self.0.vault.read(path)?;
+        let before = entry.existed.then_some(&entry.before);
+        if current.as_ref() != before {
+            if hash(&current.unwrap_or_default()) != entry.after_hash {
+                return Err(self.error("changedSince", &[&path]));
+            }
+            match before {
+                Some(text) => self.0.vault.write(path, text)?,
+                None => self.0.vault.remove(path)?,
+            }
         }
         self.0.journal.mark_undone(&entry.id, self.timestamp())?;
         self.forget_report();
