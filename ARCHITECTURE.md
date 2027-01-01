@@ -27,7 +27,7 @@ a terminal interface and scripts are its front ends.
 | `core/config/`, `core/secrets/`, `core/stats/`, `core/i18n/` | Settings file; API keys in the keyring; the daily history; the few texts the core itself produces. |
 | `core/testvault/` | Small vaults for tests. |
 | `tui/` | The terminal interface: screens, keys, drawing. `tui/kante/` is a synced copy of the palette. |
-| `kde/src/`, `kde/qml/`, `kde/po/` | The KDE app: the C++ client of the socket, the pages and their components, its translations. `kde/qml/Kante/` is a synced copy of the design system, never edited here. |
+| `kde/src/`, `kde/qml/`, `kde/po/` | The KDE app: its start (C++), the pages and their components, its translations. The client of the socket is `crates/kde/`. `kde/qml/Kante/` is a synced copy of the design system, never edited here. |
 | `cmd/hansei/`, `internal/cli/` | The program `hansei`: daemon, terminal interface and the commands for scripts; the hook for extra commands. |
 | `internal/demo/`, `demo/`, `kde/demo/` | The demo world with a scripted AI, only in a demo build; its start and screenshots. |
 | `contrib/`, `kde/dolphin/`, `kde/krunner/`, `scripts/`, `docs/`, `tools/` | systemd units; the Dolphin action; the KRunner plugin, which only starts the command `hansei auftrag`; release gate and Kante sync; landing page; the structure check (synced copy). |
@@ -37,7 +37,9 @@ a terminal interface and scripts are its front ends.
 The Go code above moves to Rust (issue #56). Until the last step Go is what runs and ships.
 Each crate in `crates/` takes the task of the Go package of the same name; the compiler keeps
 the layers, as a crate reaches only what its `Cargo.toml` lists. New is `crates/files/`: it
-replaces a file in one step, for every crate that stores something.
+replaces a file in one step, for every crate that stores something. `crates/wire/` holds the
+messages on the socket; `crates/kde/`, the client of the KDE app, takes only them and the settings
+from the core. It runs and ships already.
 `crates/hansei/` is the program (`cmd/hansei`), `crates/tui/` the terminal interface.
 Only `crates/llm` uses an async runtime, so that a run can be stopped while it waits; everything
 else works with threads.
@@ -45,7 +47,7 @@ else works with threads.
 ## Layers
 
 ```
- kde/ (C++ client, QML)      tui/           cmd/hansei (commands for scripts)
+ kde/ (QML, crates/kde)      tui/           cmd/hansei (commands for scripts)
         │ socket               │ in process or socket        │
         ▼                      ▼                             ▼
  core/rpc  ─────────────►  core/service  (API: the one door)
@@ -94,7 +96,7 @@ else works with threads.
 
 | Change | Touch |
 |---|---|
-| A new call for the front ends | `core/service/api.go` and its implementation, `core/rpc/methods.go` and `client.go`; then `kde/src/client.*` or the QML store, and `tui/` |
+| A new call for the front ends | `core/service/api.go` and its implementation, `core/rpc/methods.go` and `client.go`; then the QML store, and `tui/` |
 | A rule of the review (order, folding, reasons) | `core/service/` or `core/batch/`, with a test; the front ends only show it |
 | A new check without AI | `core/rules/`, with a test |
 | A new finding from Andon | `core/andon/` (its name), its title and task in `core/i18n/` |

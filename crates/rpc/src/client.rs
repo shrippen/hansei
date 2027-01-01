@@ -19,7 +19,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use crate::wire::{EVENT, Failure, Message, SUBSCRIBE, Writer, read_line};
+use hansei_wire::{EVENT, Failure, Message, SUBSCRIBE, Writer, read_line};
 
 const QUEUE: usize = 256;
 const CLOSED: &str = "rpc: connection to the Hansei daemon closed";

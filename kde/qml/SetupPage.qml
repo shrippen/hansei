@@ -172,8 +172,8 @@ Kirigami.ScrollablePage {
         }
 
         QQC2.Label {
-            visible: Hansei.problem !== ""
-            text: Hansei.problem
+            visible: applicationWindow().store.problem !== ""
+            text: applicationWindow().store.problem
             color: KanteStyle.negativeTextColor
             wrapMode: Text.Wrap
             Layout.fillWidth: true

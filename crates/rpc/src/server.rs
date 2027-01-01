@@ -14,7 +14,7 @@ use hansei_service::{Api, Unsubscribe};
 use serde_json::{Value, json};
 
 use crate::methods::handler;
-use crate::wire::{Code, Failure, JSON_RPC, Message, SUBSCRIBE, Writer, read_line};
+use hansei_wire::{Code, Failure, JSON_RPC, Message, SUBSCRIBE, Writer, read_line};
 
 /// Only the owner may use the socket.
 const SOCKET_MODE: u32 = 0o600;

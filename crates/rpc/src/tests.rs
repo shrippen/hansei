@@ -17,8 +17,8 @@ use hansei_testvault::TestVault;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use crate::wire::Code;
 use crate::{Client, Error, Server};
+use hansei_wire::Code;
 
 const PATIENCE: Duration = Duration::from_secs(5);
 const SPLIT: Layout = Layout {

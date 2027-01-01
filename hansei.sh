@@ -23,7 +23,7 @@ build() {
 # Neu bauen, wenn etwas fehlt oder der Code neuer ist als die Programme.
 needs_build() {
     [ ! -x "${BIN}" ] || [ ! -x "${APP}" ] && return 0
-    [ -n "$(find "${REPO}/core" "${REPO}/cmd" "${REPO}/tui" "${REPO}/kde/src" "${REPO}/kde/qml" -newer "${APP}" -type f -print -quit)" ]
+    [ -n "$(find "${REPO}/core" "${REPO}/cmd" "${REPO}/tui" "${REPO}/crates" "${REPO}/Cargo.lock" "${REPO}/kde/src" "${REPO}/kde/qml" -newer "${APP}" -type f -print -quit)" ]
 }
 
 case "${1:-app}" in
