@@ -18,6 +18,7 @@ build() {
         cmake -S "${REPO}/kde" -B "${REPO}/kde/build" -DCMAKE_BUILD_TYPE=Release -G Ninja >/dev/null
     fi
     cmake --build "${REPO}/kde/build" >/dev/null
+    touch "${APP}" # a change outside the app leaves it as it is; needs_build compares with its time
 }
 
 # Neu bauen, wenn etwas fehlt oder der Code neuer ist als die Programme.
