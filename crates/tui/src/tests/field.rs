@@ -81,6 +81,17 @@ fn wraps_by_signs() {
     );
 }
 
+/// The cursor never stands inside a sign of several characters.
+#[test]
+fn moves_by_signs() {
+    let mut field = Field::default();
+    field.insert(&"⚠\u{fe0f}".repeat(2));
+    press(&mut field, &[KeyCode::Left, KeyCode::Char('x')]);
+    assert_eq!(field.text(), "⚠\u{fe0f}x⚠\u{fe0f}");
+    press(&mut field, &[KeyCode::Delete]);
+    assert_eq!(field.text(), "⚠\u{fe0f}x");
+}
+
 /// A key you type does not show.
 #[test]
 fn hides_secrets() {
