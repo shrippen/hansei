@@ -46,8 +46,8 @@ impl Kind {
 }
 
 const MASK: &str = "•";
-/// Dots for a whole key block, whatever its length.
-const KEY_BLOCK_DOTS: usize = 12;
+/// Dots for a line of a private key, whatever its length.
+const KEY_LINE_DOTS: usize = 12;
 const MIN_VALUE_LEN: usize = 4;
 
 /// One secret value in a text, in bytes.
@@ -176,14 +176,14 @@ fn replace(text: &str, mut with: impl FnMut(&Match, &str) -> String) -> String {
 
 /// Replaces every secret character with a dot, for display.
 /// Example: "Passwort: geheim123" → "Passwort: •••••••••".
+/// A private key keeps its number of lines, as a diff finds its lines by number.
 pub fn mask(text: &str) -> String {
     replace(text, |m, value| {
-        let dots = if m.kind == Kind::PrivateKey {
-            KEY_BLOCK_DOTS
-        } else {
-            value.chars().count()
-        };
-        MASK.repeat(dots)
+        if m.kind == Kind::PrivateKey {
+            let lines = value.split('\n').map(|_| MASK.repeat(KEY_LINE_DOTS));
+            return lines.collect::<Vec<_>>().join("\n");
+        }
+        MASK.repeat(value.chars().count())
     })
 }
 
