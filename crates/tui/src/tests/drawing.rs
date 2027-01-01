@@ -2,12 +2,11 @@ use hansei_diff::{Row, RowKind, Seg};
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::layout::Rect;
-use ratatui::text::Text;
-use ratatui::widgets::Widget;
 
 use hansei_service::Api;
 
 use super::{Tui, alone};
+use crate::layout::paint;
 use crate::model::Screen;
 
 /// Control characters and joined signs in a note neither swallow text nor shift the line
@@ -15,12 +14,17 @@ use crate::model::Screen;
 #[test]
 fn odd_characters_in_a_diff() {
     const WIDTH: u16 = 61;
+    // One sign of 25 cells.
+    let wide = "क्".repeat(24) + "क ";
     const LETTERS: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     for odd in [
         "a\x1b[31m\x07\rb ",
         "👨\u{200d}👩\u{200d}👧 ",
         "⚠\u{fe0f}⚠\u{fe0f} ",
         "e\u{301} ",
+        "سلام لا لا ",
+        "ｶﾞｶﾞ ",
+        &wide,
     ] {
         let text = format!("{odd}{LETTERS}");
         let seg = |text: &str| Seg {
@@ -38,7 +42,7 @@ fn odd_characters_in_a_diff() {
         let lines = alone().draw_rows(&[row], WIDTH.into());
         let area = Rect::new(0, 0, WIDTH, lines.len().try_into().unwrap());
         let mut drawn = Buffer::empty(area);
-        Text::from(lines).render(area, &mut drawn);
+        paint(&lines, area, &mut drawn);
         let letters = |from: u16, to: u16| -> String {
             let cells = (0..area.height).flat_map(|y| (from..to).map(move |x| (x, y)));
             let text: String = cells.map(|at| drawn[at].symbol()).collect();

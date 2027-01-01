@@ -1,6 +1,7 @@
 //! Blocks of styled lines: measuring, cutting, wrapping and putting them together.
 
-use ratatui::buffer::CellWidth;
+use ratatui::buffer::{Buffer, CellWidth};
+use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use unicode_segmentation::UnicodeSegmentation;
@@ -18,11 +19,19 @@ pub fn cells(text: &str) -> usize {
     text.graphemes(true).map(sign_cells).sum()
 }
 
-fn sign_cells(sign: &str) -> usize {
+pub fn sign_cells(sign: &str) -> usize {
     if sign.contains(char::is_control) {
         0
     } else {
         sign.cell_width().into()
+    }
+}
+
+/// Draws lines sign by sign. Not as a `Text`: that places a span by the width of the whole one
+/// before it, which differs e.g. for Arabic, and covers its end.
+pub fn paint(lines: &[Line], area: Rect, buffer: &mut Buffer) {
+    for (row, line) in area.rows().zip(lines) {
+        buffer.set_line(row.x, row.y, line, row.width);
     }
 }
 

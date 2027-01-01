@@ -45,9 +45,9 @@ use ratatui::crossterm::execute;
 use ratatui::crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
-use ratatui::text::Text;
 use ratatui::{DefaultTerminal, Terminal};
 
+use crate::layout::paint;
 use crate::model::{Commands, Model, Msg};
 
 /// How long the loop waits for a key before it looks for answers of the core.
@@ -171,7 +171,7 @@ impl Screen {
     fn draw(&mut self, model: &mut Model) -> io::Result<()> {
         self.terminal.draw(|frame| {
             let lines = model.view();
-            frame.render_widget(Text::from(lines), frame.area());
+            paint(&lines, frame.area(), frame.buffer_mut());
         })?;
         Ok(())
     }

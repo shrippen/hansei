@@ -70,7 +70,11 @@ pub fn init(args: &[String]) -> Result {
         return Err("--vault is required".into());
     }
     let vault = tidy(&absolute(expand(args.value("vault")))?);
-    let Some(vault) = vault.to_str() else {
+    // What is not UTF-8 in an argument arrives as this character.
+    let readable = vault
+        .to_str()
+        .filter(|vault| !vault.contains(char::REPLACEMENT_CHARACTER));
+    let Some(vault) = readable else {
         return Err("the path of the vault is not UTF-8".into());
     };
     let mut config = Config::new(&path, vault);

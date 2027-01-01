@@ -70,6 +70,17 @@ fn wraps_and_moves_by_rows() {
     assert_eq!(field.text(), "abcdefXgh\nij");
 }
 
+/// A sign of several characters takes the cells it is drawn with.
+#[test]
+fn wraps_by_signs() {
+    let mut field = Field::default();
+    field.insert(&("⚠\u{fe0f}".repeat(3) + "ABCD"));
+    assert_eq!(
+        drawn(&mut field, 9, 9),
+        ["⚠\u{fe0f}⚠\u{fe0f}⚠\u{fe0f}AB", "CD "]
+    );
+}
+
 /// A key you type does not show.
 #[test]
 fn hides_secrets() {

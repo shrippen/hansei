@@ -159,7 +159,14 @@ impl Model {
                     rows.push(Vec::new());
                     used = 0;
                 }
-                let (part, taken) = head(rest, text_width - used);
+                let (mut part, mut taken) = head(rest, text_width - used);
+                if part.is_empty() {
+                    // A sign wider than the row, e.g. many joined consonants: in pieces.
+                    part = next
+                        .split_at(next.chars().next().map_or(0, char::len_utf8))
+                        .0;
+                    taken = cells(part);
+                }
                 rows.last_mut()
                     .into_iter()
                     .for_each(|row| row.push(style.paint(part)));

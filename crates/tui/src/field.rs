@@ -3,9 +3,9 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
-use unicode_width::UnicodeWidthChar;
+use unicode_segmentation::UnicodeSegmentation;
 
-use crate::layout::Lines;
+use crate::layout::{Lines, sign_cells};
 use crate::theme::Paint;
 
 const MAX_CHARS: usize = 4000;
@@ -138,13 +138,13 @@ impl Field {
     fn rows(&self, width: usize) -> Vec<(usize, usize)> {
         let mut rows = Vec::new();
         let (mut start, mut used) = (0, 0);
-        for (at, c) in self.text.char_indices() {
-            if c == '\n' {
+        for (at, sign) in self.text.grapheme_indices(true) {
+            if sign == "\n" {
                 rows.push((start, at));
                 (start, used) = (at + 1, 0);
                 continue;
             }
-            let cells = c.width().unwrap_or(0);
+            let cells = sign_cells(sign);
             if used + cells > width.max(1) {
                 rows.push((start, at));
                 (start, used) = (at, 0);
