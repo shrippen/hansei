@@ -1,7 +1,9 @@
 //! Keeps API keys outside the settings file: in the desktop keyring (Secret Service, which is
 //! KWallet on Plasma) or, on servers, in environment variables.
 
+use std::collections::HashMap;
 use std::env;
+use std::sync::{Mutex, PoisonError};
 
 use keyring::Entry;
 use keyring::secret_service::{SsCredential, get_collection};
@@ -27,6 +29,51 @@ impl From<keyring::Error> for Error {
             keyring::Error::NoEntry => Self::Missing,
             other => Self::Keyring(other),
         }
+    }
+}
+
+/// Where the service finds its keys; the demo and tests use [`Memory`].
+pub trait Keys: Send + Sync {
+    fn get(&self, provider: &str) -> Result<String, Error>;
+    /// An empty key deletes the stored one.
+    fn set(&self, provider: &str, key: &str) -> Result<(), Error>;
+
+    fn has(&self, provider: &str) -> bool {
+        self.get(provider).is_ok()
+    }
+}
+
+/// The keyring of the desktop and the environment.
+pub struct System;
+
+impl Keys for System {
+    fn get(&self, provider: &str) -> Result<String, Error> {
+        get(provider)
+    }
+
+    fn set(&self, provider: &str, key: &str) -> Result<(), Error> {
+        set(provider, key)
+    }
+}
+
+/// Keys that end with the program.
+#[derive(Default)]
+pub struct Memory(Mutex<HashMap<String, String>>);
+
+impl Keys for Memory {
+    fn get(&self, provider: &str) -> Result<String, Error> {
+        let keys = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        keys.get(provider).cloned().ok_or(Error::Missing)
+    }
+
+    fn set(&self, provider: &str, key: &str) -> Result<(), Error> {
+        let mut keys = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if key.is_empty() {
+            keys.remove(provider);
+        } else {
+            keys.insert(provider.to_owned(), key.to_owned());
+        }
+        Ok(())
     }
 }
 

@@ -61,6 +61,17 @@ pub enum Decision {
     Pending,
 }
 
+impl Decision {
+    /// The name as in files and answers, for the AI.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Accepted => "accepted",
+            Self::Rejected => "rejected",
+            Self::Pending => "pending",
+        }
+    }
+}
+
 /// The state of one file in a batch.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -75,6 +86,18 @@ pub enum FileStatus {
     Undone,
 }
 
+impl FileStatus {
+    /// The name as in files and answers, for the AI.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Applied => "applied",
+            Self::Skipped => "skipped",
+            Self::Undone => "undone",
+        }
+    }
+}
+
 /// Who wrote a version or message.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -85,6 +108,19 @@ pub enum Author {
     Rules,
     Import,
     System,
+}
+
+impl Author {
+    /// The name as in files and answers, for the AI.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ai => "ai",
+            Self::User => "user",
+            Self::Rules => "rules",
+            Self::Import => "import",
+            Self::System => "system",
+        }
+    }
 }
 
 /// What a feedback message is about.

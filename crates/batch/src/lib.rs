@@ -108,6 +108,23 @@ impl Batch {
 }
 
 impl File {
+    /// An open file without a version yet, based on the note as it is.
+    pub fn new(path: &str, base: &str, exists: bool) -> Self {
+        let mut file = Self {
+            path: path.to_owned(),
+            ..Self::default()
+        };
+        file.set_base(base, exists);
+        file
+    }
+
+    /// Puts the file on another text of the note.
+    pub fn set_base(&mut self, base: &str, exists: bool) {
+        self.base = base.to_owned();
+        self.base_hash = hansei_vault::hash(base);
+        self.exists = exists;
+    }
+
     /// The current version, None before the first one.
     pub fn latest(&self) -> Option<&Version> {
         self.versions.get(self.current)
