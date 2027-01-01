@@ -1530,7 +1530,7 @@ msgstr "Ganze Datei"
 msgid "No difference"
 msgstr "Kein Unterschied"
 
-#: src/client.cpp:63
+#: qml/components/Store.qml:1
 msgid ""
 "The Hansei service does not answer. Start “hansei daemon” in a terminal to "
 "see why."
@@ -1538,17 +1538,17 @@ msgstr ""
 "Der Hansei-Dienst antwortet nicht. Starte „hansei daemon“ im Terminal, um "
 "den Grund zu sehen."
 
-#: src/client.cpp:142
+#: qml/components/Store.qml:95
 msgid "The program “hansei” was not found. Install it or set HANSEI_BIN."
 msgstr ""
 "Das Programm „hansei“ wurde nicht gefunden. Installiere es oder setze "
 "HANSEI_BIN."
 
-#: src/client.cpp:147
+#: qml/components/Store.qml:96
 msgid "Could not start “%1”."
 msgstr "„%1“ ließ sich nicht starten."
 
-#: src/client.cpp:237
+#: qml/components/Store.qml:236
 msgid "Connection to the Hansei service lost."
 msgstr "Verbindung zum Hansei-Dienst verloren."
 

@@ -148,6 +148,8 @@ struct Search {
     is_on: bool,
     attempts: u32,
     has_launched: bool,
+    /// The app knows already why no daemon answers; another one may still come up.
+    has_reason: bool,
 }
 
 struct Worker {
@@ -232,7 +234,8 @@ impl Worker {
         if !self.search.has_launched {
             self.search.has_launched = true;
             if let Err((trouble, about)) = self.launch() {
-                self.search.is_on = false;
+                self.search.is_on = trouble != Trouble::Setup;
+                self.search.has_reason = true;
                 self.tell(News::Trouble(trouble, about));
                 return;
             }
@@ -240,7 +243,9 @@ impl Worker {
         self.search.attempts += 1;
         if self.search.attempts >= MAX_ATTEMPTS {
             self.search.is_on = false;
-            self.tell(News::Trouble(Trouble::NoAnswer, String::new()));
+            if !self.search.has_reason {
+                self.tell(News::Trouble(Trouble::NoAnswer, String::new()));
+            }
         }
     }
 
@@ -356,6 +361,7 @@ mod tests {
     use super::*;
 
     const PATIENCE: Duration = Duration::from_secs(10);
+    const POLL: Duration = Duration::from_millis(5);
 
     struct World {
         dir: TempDir,
@@ -417,7 +423,7 @@ mod tests {
                 if calls.ends_with('\n') || Instant::now() > deadline {
                     return calls;
                 }
-                thread::sleep(Duration::from_millis(5));
+                thread::sleep(POLL);
             }
         }
     }
@@ -427,7 +433,17 @@ mod tests {
 
     impl Daemon {
         fn accept(listener: &UnixListener) -> Self {
-            let mut daemon = Self(BufReader::new(listener.accept().unwrap().0));
+            listener.set_nonblocking(true).unwrap();
+            let deadline = Instant::now() + PATIENCE;
+            let stream = loop {
+                match listener.accept() {
+                    Ok((stream, _)) => break stream,
+                    Err(_) if Instant::now() < deadline => thread::sleep(POLL),
+                    Err(error) => panic!("the app does not connect: {error}"),
+                }
+            };
+            stream.set_nonblocking(false).unwrap();
+            let mut daemon = Self(BufReader::new(stream));
             assert_eq!(daemon.asked(), (0, SUBSCRIBE.to_owned(), json!({})));
             daemon
         }
@@ -541,6 +557,10 @@ mod tests {
         world.link.start();
         let why = News::Trouble(Trouble::NoStart, "/nowhere/hansei".into());
         assert_eq!(world.next(), why);
+
+        // A daemon may come up all the same, e.g. one that systemd starts.
+        Daemon::accept(&world.listen());
+        world.expect_connected();
 
         let missing = io::Error::from(io::ErrorKind::NotFound);
         let why = why_not(Path::new(PROGRAM), &missing);
