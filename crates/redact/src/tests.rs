@@ -288,6 +288,13 @@ fn finds_secrets_in_a_column() {
     let item = "- | Dienst | Passwort |\n  |---|---|\n  | Immich | geheim123 |";
     assert_eq!(found(item), ["geheim123"]);
 
+    // Before a row a dash may be a list item or a cell: both readings count.
+    for row in ["- | Gitea | geheim456 |", "- | Gitea | geheim456"] {
+        let text = format!("{item}\n{row}");
+        let hidden = mask(&text);
+        assert!(!hidden.contains("geheim"), "{hidden}");
+    }
+
     // Without outer borders a dash may be the first cell, of a row or of the head.
     for text in [
         "Dienst | Nutzer | Passwort\n--- | --- | ---\n- | admin | geheim123",

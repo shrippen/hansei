@@ -6,6 +6,7 @@
 //! | Nextcloud | geheim123 |   ← found
 //! ```
 
+use std::iter;
 use std::ops::Range;
 
 use crate::{is_cell_secret, names_setting, patterns};
@@ -37,12 +38,15 @@ pub fn find(text: &str) -> Vec<Range<usize>> {
             Place::Before(before) => *before = Some(line),
             // Another line of dashes is a row: `| - | - |`.
             Place::Table(secret) => {
-                let row = cells(text, line);
-                let held = secret.iter().filter_map(|&column| row.get(column));
-                out.extend(
-                    held.filter(|cell| is_cell_secret(&text[(*cell).clone()]))
-                        .cloned(),
-                );
+                let (row, without_item) = readings(text, line);
+                // Hiding a word too much is better than showing a password.
+                for row in iter::once(row).chain(without_item) {
+                    let held = secret.iter().filter_map(|&column| row.get(column));
+                    out.extend(
+                        held.filter(|cell| is_cell_secret(&text[(*cell).clone()]))
+                            .cloned(),
+                    );
+                }
             }
         }
     }
@@ -58,18 +62,23 @@ fn secret_columns(text: &str, names: &[Range<usize>]) -> Vec<usize> {
         .collect()
 }
 
-/// The cells of a head. In "- | Dienst | Passwort |" the "-" is a list item and no cell, if
-/// the rule below does not count it either.
+/// The cells of a head. A dash before it is a list item and no cell, if the rule below does
+/// not count it either.
 fn names(text: &str, head: Range<usize>, rule: Range<usize>) -> Vec<Range<usize>> {
-    let names = cells(text, head.clone());
-    let Some(item) = patterns::ROW_ITEM.find(&text[head.clone()]) else {
-        return names;
-    };
-    if names.len() == cells(text, rule).len() {
-        return names;
+    let width = cells(text, rule).len();
+    let (names, without_item) = readings(text, head);
+    match without_item {
+        Some(inner) if names.len() != width => inner,
+        _ => names,
     }
-    let border = head.start + item.end() - 1;
-    cells(text, border..head.end)
+}
+
+/// The cells of a row, and those without the first one if that may be a list item, as in
+/// "- | Dienst | Passwort |".
+fn readings(text: &str, row: Range<usize>) -> (Vec<Range<usize>>, Option<Vec<Range<usize>>>) {
+    let item = patterns::ROW_ITEM.find(&text[row.clone()]);
+    let inner = item.map(|item| cells(text, row.start + item.end() - 1..row.end));
+    (cells(text, row), inner)
 }
 
 /// The lines of a text without their line ends.
