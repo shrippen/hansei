@@ -105,6 +105,6 @@ demo world: `demo/start.sh [de|en] [app|tui]`. It exists only with the cargo fea
 Hansei reads `https://shrippen.github.io/versions.json` at most once a day, without parameters or
 cookies, and points at a newer release on the start page. It never downloads or installs one.
 Turn it off in the settings (`no_update_check: true`) or with `HANSEI_UPDATE_CHECK=0`, set for the daemon
-if one runs. The demo and builds without a version never ask; `make build VERSION=0.2.0` sets one. A build that a store updates leaves the check out: `cargo build -p hansei --features hansei-update/noupdate`.
+if one runs. The demo and builds without a version never ask; `make build VERSION=0.2.0` sets one. A build that a store updates leaves the check out: `HANSEI_VERSION=0.2.0 cargo build --release --locked -p hansei --features hansei-update/noupdate`.
 
 Architecture: [ARCHITECTURE.md](ARCHITECTURE.md). Working rules: [agent.md](agent.md). Plan: [issues](https://git.arianw.de/shrippen/hansei/issues). Decisions: [ENTSCHEIDUNGEN.md](ENTSCHEIDUNGEN.md).

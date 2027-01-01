@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
+use crate::Result;
 use crate::args::{Accepts, Args};
-use crate::{Result, say};
 
 const USAGE: &str =
     "usage: hansei demo [--lang de|en] [--dir DIR] prepare|daemon|tui (demo build only)";
@@ -25,6 +25,6 @@ pub fn run(args: &[String]) -> Result {
         "prepare" => hansei_demo::prepare(&dir, lang),
         "daemon" => hansei_demo::daemon(&dir, lang),
         "tui" => hansei_demo::tui(&dir, lang),
-        _ => say(USAGE),
+        _ => Err(USAGE.into()),
     }
 }
