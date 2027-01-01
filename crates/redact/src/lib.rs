@@ -177,14 +177,15 @@ fn replace(text: &str, mut with: impl FnMut(&Match, &str) -> String) -> String {
 
 /// Replaces every secret character with a dot, for display.
 /// Example: "Passwort: geheim123" → "Passwort: •••••••••".
-/// A private key keeps its number of lines, as a diff finds its lines by number.
+/// A secret over several lines keeps their number, as a diff finds its lines by number.
 pub fn mask(text: &str) -> String {
     replace(text, |m, value| {
-        if m.kind == Kind::PrivateKey {
-            let lines = value.split('\n').map(|_| MASK.repeat(KEY_LINE_DOTS));
-            return lines.collect::<Vec<_>>().join("\n");
-        }
-        MASK.repeat(value.chars().count())
+        let dots = |line: &str| match m.kind {
+            Kind::PrivateKey => KEY_LINE_DOTS,
+            _ => line.chars().count(),
+        };
+        let lines = value.split('\n').map(|line| MASK.repeat(dots(line)));
+        lines.collect::<Vec<_>>().join("\n")
     })
 }
 
