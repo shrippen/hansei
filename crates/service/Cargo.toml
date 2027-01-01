@@ -1,0 +1,36 @@
+[package]
+name = "hansei-service"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+hansei-agent.workspace = true
+hansei-andon.workspace = true
+hansei-batch.workspace = true
+hansei-config.workspace = true
+hansei-diff.workspace = true
+hansei-files.workspace = true
+hansei-i18n.workspace = true
+hansei-journal.workspace = true
+hansei-llm.workspace = true
+hansei-redact.workspace = true
+hansei-rules.workspace = true
+hansei-secrets.workspace = true
+hansei-stats.workspace = true
+hansei-update.workspace = true
+hansei-vault.workspace = true
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_norway.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+hansei-testvault.workspace = true
+keyring.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
