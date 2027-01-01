@@ -19,14 +19,16 @@ fn open_hook(docs: Docs) -> Beside {
     })
 }
 
-fn claimed(state: &Value) -> Vec<&str> {
-    let list = state["claimed"].as_array();
-    list.map(|l| l.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default()
+/// None without the list: Andon keeps the last one then.
+fn claimed(state: &Value) -> Option<Vec<&str>> {
+    let list = state["claimed"].as_array()?;
+    Some(list.iter().filter_map(Value::as_str).collect())
 }
 
 fn wait_claimed(andon: &Andon, want: &[&str]) {
-    andon.until(&format!("claiming {want:?}"), |s| claimed(s) == want);
+    andon.until(&format!("claiming {want:?}"), |s| {
+        claimed(s).as_deref() == Some(want)
+    });
 }
 
 fn wait_review(andon: &Andon, want: u64) {
@@ -63,7 +65,7 @@ fn state_reaches_andon() {
     let (s, andon) = (&b.s, &b.andon);
     andon.until("without claims, not all conform", |state| {
         let conformity = state["conformity"].as_f64();
-        claimed(state).is_empty() && conformity.is_some_and(|c| c < 1.0)
+        claimed(state).is_some_and(|c| c.is_empty()) && conformity.is_some_and(|c| c < 1.0)
     });
 
     // An open batch claims its finding.

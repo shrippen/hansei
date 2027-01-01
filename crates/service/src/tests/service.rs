@@ -178,8 +178,8 @@ fn noop_proposal_does_not_block() {
 fn find_only() {
     let s = open_with(Brain::new(|_, _, call| {
         let edit = json!({"path": NEXTCLOUD, "content": "neu", "summary": "neu"});
-        let (_, is_refused) = call("propose_edit", edit);
-        if !is_refused {
+        let (answer, _) = call("propose_edit", edit);
+        if !answer.contains("unknown tool") {
             return Err(LlmError::Provider(
                 "find-only run offers propose_edit".into(),
             ));
