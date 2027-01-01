@@ -71,6 +71,7 @@ pub fn find(text: &str) -> Vec<Match> {
 
     for (pattern, kind) in [
         (&patterns::PEM, Kind::PrivateKey),
+        (&patterns::PUTTY, Kind::PrivateKey),
         (&patterns::TOKEN, Kind::Token),
         (&patterns::JWT, Kind::Jwt),
     ] {
@@ -211,6 +212,15 @@ impl Names {
         self.by_name.insert(name.clone(), value.to_owned());
         name
     }
+
+    fn restore(&self, text: &str) -> String {
+        let original = |found: &Captures| {
+            let value = self.by_name.get(&found[0]);
+            value.map_or_else(|| found[0].to_owned(), String::clone)
+        };
+        let restored = patterns::PLACEHOLDER.replace_all(text, original);
+        restored.into_owned()
+    }
 }
 
 impl Redactor {
@@ -224,19 +234,28 @@ impl Redactor {
         replace(text, |_, value| names.name(value))
     }
 
+    /// The lines of a text without secrets. A secret over several lines (a private key) is
+    /// hidden in each of them, so that a single line can be shown.
+    pub fn redact_lines(&self, text: &str) -> Vec<String> {
+        let mut names = self.names();
+        let hidden = replace(text, |_, value| {
+            let name = names.name(value);
+            vec![name; value.split('\n').count()].join("\n")
+        });
+        // On its own a line may still show what the whole text hid from the patterns. Such a
+        // value may hold a placeholder already; it is kept as it was.
+        let mut line_alone = |line: &str| {
+            replace(line, |_, value| {
+                let original = names.restore(value);
+                names.name(&original)
+            })
+        };
+        hidden.split('\n').map(&mut line_alone).collect()
+    }
+
     /// Puts the original values back where the AI kept a placeholder.
     pub fn restore(&self, text: &str) -> String {
-        let names = self.names();
-        let original = |found: &Captures| {
-            names
-                .by_name
-                .get(&found[0])
-                .cloned()
-                .unwrap_or_else(|| found[0].to_owned())
-        };
-        patterns::PLACEHOLDER
-            .replace_all(text, original)
-            .into_owned()
+        self.names().restore(text)
     }
 
     /// How many distinct secrets were replaced.

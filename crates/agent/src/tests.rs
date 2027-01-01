@@ -81,6 +81,21 @@ fn local_notes_stay_here() {
     });
 }
 
+/// A hit is one line, but a private key shows only as a whole.
+#[test]
+fn search_hides_a_key() {
+    let (test, vault) = open(|_| {});
+    let note =
+        "# Zugang\n-----BEGIN RSA PRIVATE KEY-----\nMIIEabc\n-----END RSA PRIVATE KEY-----\n";
+    vault.write("IT/Geräte/Key.md", note).unwrap();
+    with_env(&test, &vault, &silent().external(), |env| {
+        let mut run = Run::new(env, &[], Goal::Propose);
+        let out = run.search("key.md", "");
+        assert!(out.contains("Key.md:1: # Zugang"), "{out}");
+        assert!(!out.contains("MIIEabc"), "{out}");
+    });
+}
+
 /// Notes too large to show in full must not be edited: the model would drop the missing tail.
 #[test]
 fn a_huge_note_is_not_editable() {

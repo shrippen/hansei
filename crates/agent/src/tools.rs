@@ -1,5 +1,6 @@
 //! What the tools do. They read the vault and collect proposals; nothing is written.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use hansei_batch::{Change, FileStatus};
@@ -114,6 +115,8 @@ impl Run<'_> {
         let mut hits = self.env.vault.search(query, &folders, 0);
         hits.retain(|hit| self.in_scope(&hit.path) && !self.is_external(&hit.path));
 
+        // A line is hidden as part of its note: on its own, one of a private key looks harmless.
+        let mut notes: HashMap<&str, Vec<String>> = HashMap::new();
         let mut out = String::new();
         for (n, hit) in hits.iter().enumerate() {
             if n == SEARCH_LIMIT {
@@ -121,7 +124,11 @@ impl Run<'_> {
                 break;
             }
             self.add_source(&hit.path);
-            let text = self.redactor.redact(&hit.text);
+            let lines = notes.entry(&hit.path).or_insert_with(|| {
+                let content = self.env.vault.content(&hit.path).unwrap_or_default();
+                self.redactor.redact_lines(&content)
+            });
+            let text = lines.get(hit.line - 1).map_or("", |line| line.trim());
             let _ = writeln!(out, "{}:{}: {text}", hit.path, hit.line);
         }
         if !out.is_empty() {
