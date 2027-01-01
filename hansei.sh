@@ -13,17 +13,18 @@ APP="${REPO}/kde/build/bin/hansei-kde"
 
 build() {
     echo "Baue Hansei …"
-    (cd "${REPO}" && go build -trimpath -o "${BIN}" ./cmd/hansei)
+    make -C "${REPO}" build >/dev/null
     if [ ! -f "${REPO}/kde/build/build.ninja" ]; then
         cmake -S "${REPO}/kde" -B "${REPO}/kde/build" -DCMAKE_BUILD_TYPE=Release -G Ninja >/dev/null
     fi
     cmake --build "${REPO}/kde/build" >/dev/null
+    touch "${APP}" # a change outside the app leaves it as it is; needs_build compares with its time
 }
 
 # Neu bauen, wenn etwas fehlt oder der Code neuer ist als die Programme.
 needs_build() {
     [ ! -x "${BIN}" ] || [ ! -x "${APP}" ] && return 0
-    [ -n "$(find "${REPO}/core" "${REPO}/cmd" "${REPO}/tui" "${REPO}/crates" "${REPO}/Cargo.lock" "${REPO}/kde/src" "${REPO}/kde/qml" -newer "${APP}" -type f -print -quit)" ]
+    [ -n "$(find "${REPO}/crates" "${REPO}/Cargo.lock" "${REPO}/kde/src" "${REPO}/kde/qml" -newer "${APP}" -type f -print -quit)" ]
 }
 
 case "${1:-app}" in

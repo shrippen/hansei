@@ -1240,6 +1240,7 @@ version = "0.0.0"
 dependencies = [
  "hansei-batch",
  "hansei-config",
+ "hansei-demo",
  "hansei-i18n",
  "hansei-rpc",
  "hansei-service",
@@ -1307,6 +1308,25 @@ dependencies = [
  "serde_norway",
  "tempfile",
  "thiserror 2.0.30",
+]
+
+[[package]]
+name = "hansei-demo"
+version = "0.0.0"
+dependencies = [
+ "hansei-batch",
+ "hansei-config",
+ "hansei-diff",
+ "hansei-llm",
+ "hansei-rpc",
+ "hansei-service",
+ "hansei-stats",
+ "hansei-tui",
+ "jiff",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

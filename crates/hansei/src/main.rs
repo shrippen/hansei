@@ -15,6 +15,8 @@ mod args;
 mod commands;
 mod connect;
 mod daemon;
+#[cfg(feature = "demo")]
+mod demo;
 mod detach;
 
 use std::error::Error;
@@ -68,6 +70,8 @@ fn run(args: &[String]) -> Result {
         "batches" => commands::batches(args),
         "key" => commands::key(args),
         "import" => commands::import(),
+        #[cfg(feature = "demo")]
+        "demo" => demo::run(args),
         "version" | "--version" => say(format!("hansei {VERSION}")),
         "help" | "-h" | "--help" => usage(),
         unknown => {

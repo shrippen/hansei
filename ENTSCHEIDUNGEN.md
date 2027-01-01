@@ -5,7 +5,7 @@ Konzept und Entwürfe: Artifact „Hansei“ (Konzeptstudie, 27.09.2026). Plan u
 | Frage | Entscheidung |
 |---|---|
 | Form | Eigenständig, kein Obsidian-Plugin, keine Erweiterung von andon (andon bleibt lesend) |
-| Technik | Go-Kern ohne cgo (andon kann ihn importieren), KDE-App C++/Qt6/Kirigami als Client über JSON-RPC, TUI in Go |
+| Technik | Kern und TUI in Rust (seit 01.01.2027, vorher Go), KDE-App Rust/QML (Qt6, Kirigami) als Client über JSON-RPC |
 | Oberfläche | Review-Strecke als Kern, Werkbank als zweite Sicht auf dieselben Batches |
 | Feedback | Immer möglich: pro Hunk, Datei, Batch; Versionen pro Datei; wiederholtes Feedback → Regel-Vorschlag |
 | Diff | Standard nebeneinander, beide Seiten gekoppelt, Füllzeilen gegenüber Löschungen |

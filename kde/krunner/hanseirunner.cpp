@@ -15,7 +15,7 @@ namespace
 constexpr auto trigger = "hansei:"_L1;
 constexpr int minTask = 3; // shorter is still being typed
 
-// binary finds the Go program: $HANSEI_BIN, on PATH or in ~/.local/bin, which a session's
+// binary finds the program hansei: $HANSEI_BIN, on PATH or in ~/.local/bin, which a session's
 // PATH may lack.
 QString binary()
 {

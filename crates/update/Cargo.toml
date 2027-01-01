@@ -6,7 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [features]
-# Builds that a store updates (Flathub) never ask, as with Go's `-tags noupdate`.
+# Builds that a store updates (Flathub) never ask.
 noupdate = []
 
 [dependencies]

@@ -22,7 +22,7 @@ Built for the homelab/IT documentation in an Obsidian vault, usable for any fold
 
 ```
 hansei-kde (Rust/QML)─┐                    ┌─ vault (scope, index, writes) ─ journal (undo)
-hansei (TUI) ─────────┼─ core/service ─────┼─ batches (versions, decisions, thread)
+hansei (TUI) ─────────┼─ service ──────────┼─ batches (versions, decisions, thread)
 scripts, andon ───────┘   JSON-RPC 2.0     ├─ rules (checks, rulebooks)
                           Unix socket       └─ agent ─ llm (Claude, OpenAI-compatible)
 ```
@@ -30,8 +30,8 @@ scripts, andon ───────┘   JSON-RPC 2.0     ├─ rules (checks,
 ## Install
 
 ```sh
-make build && install -m755 bin/hansei ~/.local/bin/     # Go 1.26+
-make kde && sudo cmake --install kde/build                 # Qt 6.6+, KF 6.8+, ECM, Ninja, Rust 1.95+,
+make build && install -m755 bin/hansei ~/.local/bin/     # Rust 1.95+
+make kde && sudo cmake --install kde/build                 # Qt 6.6+, KF 6.8+, ECM, Ninja,
                                                            # Kirigami (+ Addons), syntax-highlighting
 hansei init --vault ~/Obsidian/Vault --allow IT --block "Diary,Letters"
 ```
@@ -90,14 +90,14 @@ socket: `$XDG_RUNTIME_DIR/hansei.sock` (`HANSEI_SOCKET`).
 ## Develop
 
 ```sh
-make check          # structure limits, then format, lint and tests of Go and Rust
+make check          # structure limits, then format, lint and tests
 make release        # scripts/check-release.sh: builds what ships, fails on demo leftovers
 scripts/sync-kante.sh   # vendors the Kante QML module and palette
 kde/Messages.sh     # extracts strings; German in kde/po/de/hansei.po
 ```
 
 The demo (internal, for screenshots, never shipped) uses the Studio Weber IT docs from the shared
-demo world: `demo/start.sh [de|en] [app|tui]`. It exists only with `go build -tags demo` and
+demo world: `demo/start.sh [de|en] [app|tui]`. It exists only with the cargo feature `demo` and
 `-DHANSEI_DEMO=ON`; `demo/shots.json` drives `shrippen.github.io/demo/tools/screenshots.py`.
 
 ## Update check
@@ -105,6 +105,6 @@ demo world: `demo/start.sh [de|en] [app|tui]`. It exists only with `go build -ta
 Hansei reads `https://shrippen.github.io/versions.json` at most once a day, without parameters or
 cookies, and points at a newer release on the start page. It never downloads or installs one.
 Turn it off in the settings (`no_update_check: true`) or with `HANSEI_UPDATE_CHECK=0`, set for the daemon
-if one runs. The demo and builds without a version never ask; `make build VERSION=0.2.0` sets one. A build that a store updates leaves the check out: `go build -tags noupdate`.
+if one runs. The demo and builds without a version never ask; `make build VERSION=0.2.0` sets one. A build that a store updates leaves the check out: `HANSEI_VERSION=0.2.0 cargo build --release --locked -p hansei --features hansei-update/noupdate`.
 
 Architecture: [ARCHITECTURE.md](ARCHITECTURE.md). Working rules: [agent.md](agent.md). Plan: [issues](https://git.arianw.de/shrippen/hansei/issues). Decisions: [ENTSCHEIDUNGEN.md](ENTSCHEIDUNGEN.md).
