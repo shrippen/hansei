@@ -46,8 +46,8 @@ impl Kind {
 }
 
 const MASK: &str = "•";
-/// Dots for a whole key block, whatever its length.
-const KEY_BLOCK_DOTS: usize = 12;
+/// Dots for a line of a private key, whatever its length.
+const KEY_LINE_DOTS: usize = 12;
 const MIN_VALUE_LEN: usize = 4;
 
 /// One secret value in a text, in bytes.
@@ -143,13 +143,19 @@ fn line_value(text: &str, rest: Range<usize>) -> Range<usize> {
     from + 1..closing
 }
 
-/// Sorts matches and drops those that start inside an earlier one.
+/// Sorts matches and joins those that overlap, so that nothing of either is left.
+/// Example: in `key: RSA -----BEGIN …` the value ends with the line, the key goes on.
 fn merge(mut found: Vec<Match>) -> Vec<Match> {
     found.sort_by(|a, b| a.start.cmp(&b.start).then(b.end.cmp(&a.end)));
     let mut out: Vec<Match> = Vec::with_capacity(found.len());
     for m in found {
-        if out.last().is_none_or(|last| m.start >= last.end) {
-            out.push(m);
+        match out.last_mut() {
+            Some(last) if m.start < last.end => {
+                if m.end > last.end {
+                    (last.end, last.kind) = (m.end, m.kind);
+                }
+            }
+            _ => out.push(m),
         }
     }
     out
@@ -170,14 +176,15 @@ fn replace(text: &str, mut with: impl FnMut(&Match, &str) -> String) -> String {
 
 /// Replaces every secret character with a dot, for display.
 /// Example: "Passwort: geheim123" → "Passwort: •••••••••".
+/// A secret over several lines keeps their number, as a diff finds its lines by number.
 pub fn mask(text: &str) -> String {
     replace(text, |m, value| {
-        let dots = if m.kind == Kind::PrivateKey {
-            KEY_BLOCK_DOTS
-        } else {
-            value.chars().count()
+        let dots = |line: &str| match m.kind {
+            Kind::PrivateKey => KEY_LINE_DOTS,
+            _ => line.chars().count(),
         };
-        MASK.repeat(dots)
+        let lines = value.split('\n').map(|line| MASK.repeat(dots(line)));
+        lines.collect::<Vec<_>>().join("\n")
     })
 }
 

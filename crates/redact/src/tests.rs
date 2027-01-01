@@ -36,6 +36,21 @@ fn finds_formats() {
     assert_eq!(values[1], "s3cretpw");
 }
 
+/// The value of the first line and the key overlap; nothing of either may be left.
+#[test]
+fn hides_a_key_that_starts_behind_text() {
+    let text = "private_key: RSA -----BEGIN RSA PRIVATE KEY-----\nMIIEabc\n\
+                -----END RSA PRIVATE KEY----- (old)";
+    let hidden = mask(text);
+    assert!(!hidden.contains("MIIEabc"), "{hidden}");
+    assert!(hidden.starts_with("private_key: •") && hidden.ends_with("• (old)"));
+
+    let redactor = Redactor::default();
+    let sent = redactor.redact(text);
+    assert_eq!(sent, "private_key: ⟦GEHEIM_1⟧ (old)");
+    assert_eq!(redactor.restore(&sent), text);
+}
+
 /// A word border is ASCII: an umlaut right before a token must not hide it.
 #[test]
 fn finds_a_token_after_an_umlaut() {
