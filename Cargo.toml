@@ -18,16 +18,32 @@ print_stdout = "deny"
 print_stderr = "deny"
 
 [workspace.dependencies]
+hansei-agent = { path = "crates/agent" }
+hansei-andon = { path = "crates/andon" }
+hansei-batch = { path = "crates/batch" }
 hansei-config = { path = "crates/config" }
 hansei-diff = { path = "crates/diff" }
 hansei-files = { path = "crates/files" }
+hansei-i18n = { path = "crates/i18n" }
+hansei-journal = { path = "crates/journal" }
+hansei-llm = { path = "crates/llm" }
 hansei-redact = { path = "crates/redact" }
+hansei-rpc = { path = "crates/rpc" }
+hansei-rules = { path = "crates/rules" }
+hansei-secrets = { path = "crates/secrets" }
+hansei-service = { path = "crates/service" }
+hansei-stats = { path = "crates/stats" }
 hansei-testvault = { path = "crates/testvault" }
+hansei-update = { path = "crates/update" }
 hansei-vault = { path = "crates/vault" }
+# Beta: the version is pinned, an update is a change of its own.
+anthropic = { version = "=0.5.0", default-features = false, features = ["rustls"] }
 getrandom = "0.3"
 jiff = { version = "0.2", default-features = false, features = ["std", "serde", "tz-system"] }
 keyring = { version = "3.6", default-features = false, features = ["async-secret-service", "async-io", "crypto-rust"] }
 regex = "1"
+# The client the SDK brings along; a run has to be stoppable while it waits for an answer.
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "gzip", "system-proxy"] }
 secret-service = { version = "4", default-features = false, features = ["rt-async-io-crypto-rust"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -35,6 +51,8 @@ serde_norway = "0.9"
 sha2 = "0.10"
 tempfile = "3"
 thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt", "time"] }
+tokio-util = { version = "0.7", default-features = false }
 # The system's certificate store: Andon and local models sit behind a home CA.
 ureq = { version = "3", default-features = false, features = ["rustls", "json", "gzip", "platform-verifier"] }
 # The version the keyring crate uses; only for a test.
