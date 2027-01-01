@@ -37,7 +37,8 @@ fn rows_below_a_joined_secret() {
                token: MIIEccc -----END RSA PRIVATE KEY----- (old)";
     let note = format!("# N\n{key}\nt1\nt2\nt3\nPasswort: geheim123");
     let rows = compared(&note, &note.replace("t2", "t2x"), DEFAULT_LAYOUT);
-    let shown: Vec<String> = rows.iter().map(|row| text(&row.new)).collect();
+    let lines = rows.iter().filter(|row| row.new_no > 0);
+    let shown: Vec<String> = lines.map(|row| text(&row.new)).collect();
     assert_eq!(
         shown[shown.len() - 4..],
         ["t1", "t2x", "t3", "Passwort: •••••••••"]
