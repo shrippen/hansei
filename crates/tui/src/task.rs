@@ -86,12 +86,13 @@ impl Model {
         self.screen = Screen::Board;
         vec![Box::new(move |api| {
             let text = input.instruction.clone();
-            match api.task(input).and_then(|_| api.batches()) {
+            if let Err(error) = api.task(input) {
+                let error = error.to_string();
+                return Msg::Refused { error, text };
+            }
+            match api.batches() {
                 Ok(batches) => Msg::Batches(batches),
-                Err(error) => Msg::Refused {
-                    error: error.to_string(),
-                    text,
-                },
+                Err(error) => Msg::Failed(error.to_string()),
             }
         })]
     }

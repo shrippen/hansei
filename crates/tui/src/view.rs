@@ -6,7 +6,7 @@ use hansei_service::Secrets;
 use ratatui::style::Modifier;
 use ratatui::text::Line;
 
-use crate::layout::{Lines, column, columns, fill, fit, joined, trunc};
+use crate::layout::{Lines, cells, column, columns, fill, fit, joined, line_cells, trunc};
 use crate::model::{Input, Model, Screen};
 use crate::review_view::{cost_text, thousands};
 use crate::theme::Paint;
@@ -91,11 +91,11 @@ impl Model {
             line.spans
                 .push(style.paint(format!(" {} ", self.t(key, &[]))));
         }
-        let room = self.width.saturating_sub(line.width() + 2);
+        let room = self.width.saturating_sub(line_cells(&line) + 2);
         if room >= MIN_PROVIDER {
             let right = trunc(&self.provider_text(), room);
             let right = st.dim.paint(right);
-            let gap = self.width - line.width() - right.width() - 1;
+            let gap = self.width - line_cells(&line) - cells(&right.content) - 1;
             line.spans.extend([" ".repeat(gap).into(), right]);
         }
         fill(line, self.width)

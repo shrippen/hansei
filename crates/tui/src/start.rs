@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
-use crate::layout::{Lines, beside, boxed, column, joined, trunc, wrap};
+use crate::layout::{Lines, beside, boxed, cells, column, joined, line_cells, trunc, wrap};
 use crate::model::{Commands, Model, Msg, down, load};
 use crate::review_view::{base_name, minutes_between};
 use crate::theme::Paint;
@@ -173,9 +173,12 @@ impl Model {
             st.strong.paint(figure).into(),
         ];
         lines.extend(text.into_iter().map(|line| st.dim.paint(line).into()));
-        if spark.width() > 0 {
+        if !spark.content.is_empty() {
             match lines.last_mut() {
-                Some(last) if !below.is_empty() && last.width() + 2 + spark.width() <= inner => {
+                Some(last)
+                    if !below.is_empty()
+                        && line_cells(last) + 2 + cells(&spark.content) <= inner =>
+                {
                     last.spans.extend(["  ".into(), spark]);
                 }
                 _ => lines.push(spark.into()),

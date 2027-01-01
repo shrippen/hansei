@@ -2,17 +2,17 @@
 
 use std::env;
 use std::io::{self, BufRead, Write, stderr};
-use std::path::{Path, PathBuf, absolute};
+use std::path::{Component, Path, PathBuf, absolute};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::thread;
 use std::time::Duration;
 
 use hansei_config::{Config, default_path};
 use hansei_rpc::{Server, socket_path};
 use hansei_service::{BatchView, FindingsView, Freshness, TaskInput};
+use hansei_tui::Stop;
 use serde::Serialize;
-use signal_hook::consts::{SIGHUP, SIGTERM};
+use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use crate::args::{Accepts, Args};
 use crate::connect::Session;
@@ -41,9 +41,10 @@ pub fn tui() -> Result {
     }
 
     // Ending from outside leaves the terminal and the data folder in order, too.
-    let stop = Arc::new(AtomicBool::new(false));
+    let stop = Stop::default();
+    signal_hook::flag::register(SIGINT, Arc::clone(&stop.interrupt))?;
     for signal in [SIGTERM, SIGHUP] {
-        signal_hook::flag::register(signal, Arc::clone(&stop))?;
+        signal_hook::flag::register(signal, Arc::clone(&stop.end))?;
     }
     let status = session.api.status()?;
     let result = hansei_tui::run(&session.api, &status.lang, status.style, &stop);
@@ -68,7 +69,7 @@ pub fn init(args: &[String]) -> Result {
     if args.value("vault").is_empty() {
         return Err("--vault is required".into());
     }
-    let vault = absolute(expand(args.value("vault")))?;
+    let vault = tidy(&absolute(expand(args.value("vault")))?);
     let Some(vault) = vault.to_str() else {
         return Err("the path of the vault is not UTF-8".into());
     };
@@ -78,6 +79,19 @@ pub fn init(args: &[String]) -> Result {
     config.validate()?;
     config.save()?;
     say(format!("wrote {}", path.display()))
+}
+
+/// Without "..", "." and a slash at the end: others compare paths with that of the vault.
+fn tidy(path: &Path) -> PathBuf {
+    let mut tidy = PathBuf::new();
+    for part in path.components() {
+        if part == Component::ParentDir {
+            tidy.pop();
+        } else {
+            tidy.push(part);
+        }
+    }
+    tidy
 }
 
 /// "~/x" as a path in the home folder.

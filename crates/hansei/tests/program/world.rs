@@ -1,6 +1,7 @@
 //! A world of its own for the real program: settings, data, socket and PATH.
 
-use std::fs;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 use std::thread;
@@ -19,8 +20,12 @@ pub const POLL: Duration = Duration::from_millis(20);
 
 /// Asks a process to end.
 pub fn terminate(id: u32) {
+    signal(id, Signal::TERM);
+}
+
+pub fn signal(id: u32, signal: Signal) {
     let id = Pid::from_raw(id.try_into().unwrap()).unwrap();
-    let _ = kill_process(id, Signal::TERM);
+    let _ = kill_process(id, signal);
 }
 
 pub struct World {
@@ -61,6 +66,15 @@ impl World {
         self.dir.path().join(name)
     }
 
+    /// Puts a shell script into the PATH of this world. Without a systemd-run there the
+    /// real one is left alone.
+    pub fn script(&self, name: &str, script: &str) -> String {
+        let path = self.path(name);
+        fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+        fs::set_permissions(&path, Permissions::from_mode(0o700)).unwrap();
+        path.to_str().unwrap().to_owned()
+    }
+
     pub fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(HANSEI);
         command
@@ -72,8 +86,10 @@ impl World {
             .env("HANSEI_CONFIG", "config.yaml")
             .env("HANSEI_UPDATE_CHECK", "0")
             .env("HANSEI_KEY_CLAUDE", "geheim")
-            .env_remove("DBUS_SESSION_BUS_ADDRESS") // no real keyring
-            .env_remove("XDG_RUNTIME_DIR")
+            // No real keyring: without an address zbus would take the bus in /run/user.
+            .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
+            .env("XDG_RUNTIME_DIR", self.dir.path())
+            .env_remove("VISUAL")
             .stdin(Stdio::null());
         command
     }

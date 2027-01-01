@@ -7,9 +7,9 @@ use hansei_diff::{Mode, Row, RowKind, Seg};
 use hansei_service::{FileView, HunkView};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use unicode_width::UnicodeWidthChar;
+use unicode_segmentation::UnicodeSegmentation;
 
-use crate::layout::{Lines, center, head, joined, spread, wrapped};
+use crate::layout::{Lines, cells, center, head, joined, spread, wrapped};
 use crate::model::Model;
 use crate::theme::Paint;
 
@@ -149,21 +149,21 @@ impl Model {
         let mut used = 0;
         for seg in half.segs {
             let style = if seg.changed { half.word } else { half.plain };
-            let text = seg.text.replace('\t', TAB);
+            let text = visible(&seg.text);
             let mut rest = text.as_str();
-            while let Some(next) = rest.chars().next() {
-                if used + next.width().unwrap_or(0) > text_width {
+            while let Some(next) = rest.graphemes(true).next() {
+                if used + cells(next) > text_width {
                     rows.last_mut()
                         .into_iter()
                         .for_each(|row| row.push(" ".repeat(text_width - used).into()));
                     rows.push(Vec::new());
                     used = 0;
                 }
-                let (part, cells) = head(rest, text_width - used);
+                let (part, taken) = head(rest, text_width - used);
                 rows.last_mut()
                     .into_iter()
                     .for_each(|row| row.push(style.paint(part)));
-                used += cells;
+                used += taken;
                 rest = &rest[part.len()..];
             }
         }
@@ -272,6 +272,27 @@ impl Model {
             Decision::Pending => self.st.dim.paint(format!("○ {label}")),
         }
     }
+}
+
+/// A text as the diff shows it: control characters as their picture, e.g. "␛", or nobody would
+/// see that a note holds them.
+fn visible(text: &str) -> String {
+    const PICTURES: u32 = 0x2400;
+    const DELETE: char = '\u{7f}';
+    const OTHER: char = '\u{fffd}';
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\t' => out.push_str(TAB),
+            DELETE => out.push('␡'),
+            c if c.is_ascii_control() => {
+                out.extend(char::from_u32(PICTURES + u32::from(c)));
+            }
+            c if c.is_control() => out.push(OTHER),
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// Why a change is proposed, the rule behind it and why you rejected it.

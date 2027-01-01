@@ -1,7 +1,6 @@
 //! The commands for scripts and the daemon.
 
-use std::fs::{self, Permissions};
-use std::os::unix::fs::PermissionsExt;
+use std::fs;
 use std::thread;
 use std::time::Instant;
 
@@ -13,20 +12,12 @@ use crate::world::{PATIENCE, POLL, World, terminate};
 
 /// Stands for systemd-run: a scope keeps the environment and folder of the caller, a service
 /// gets neither.
-const FAKE_SYSTEMD: &str = r#"#!/bin/sh
-echo "$@" >> "$0.args"
+const FAKE_SYSTEMD: &str = r#"echo "$@" >> "$0.args"
 case "$*" in *--scope*) ;; *) exit 0 ;; esac
 while [ "$1" != "--" ]; do shift; done
 shift
 exec "$@"
 "#;
-
-/// Puts a systemd-run into the PATH; without one the test leaves the real one alone.
-fn add_systemd(world: &World, script: &str) {
-    let path = world.path("systemd-run");
-    fs::write(&path, script).unwrap();
-    fs::set_permissions(&path, Permissions::from_mode(0o700)).unwrap();
-}
 
 /// A detached task starts the daemon once; the task is in its list when the command has ended.
 #[test]
@@ -51,7 +42,7 @@ fn detached_task() {
 #[test]
 fn daemon_has_its_own_unit() {
     let world = World::with_settings();
-    add_systemd(&world, FAKE_SYSTEMD);
+    world.script("systemd-run", FAKE_SYSTEMD);
     world.prints(&["auftrag", "--detach", "Namen"]);
     let args = fs::read_to_string(world.path("systemd-run.args")).unwrap();
     assert!(args.contains("--scope"), "{args}");
@@ -65,7 +56,7 @@ fn daemon_has_its_own_unit() {
 #[test]
 fn daemon_without_systemd() {
     let world = World::with_settings();
-    add_systemd(&world, "#!/bin/sh\nexit 1\n");
+    world.script("systemd-run", "exit 1");
     world.prints(&["auftrag", "--detach", "Namen"]);
     assert_eq!(world.daemons().len(), 1);
 }
@@ -98,7 +89,8 @@ fn first_settings() {
     ];
     assert_eq!(world.prints(&init), "wrote config.yaml\n");
     assert!(world.fails(&init).contains("--force"));
-    world.prints(&["init", "--force", "--vault", &vault, "--allow", "IT"]);
+    let messy = format!("{vault}/../{}/", vault.rsplit('/').next().unwrap());
+    world.prints(&["init", "--force", "--vault", &messy, "--allow", "IT"]);
 
     let config = Config::load(&world.path("config.yaml")).unwrap();
     assert_eq!((config.vault, config.allow), (vault, vec!["IT".to_owned()]));
@@ -125,5 +117,10 @@ fn commands_for_scripts() {
     assert!(world.fails(&["auftrag"]).contains("text missing"));
     assert!(world.fails(&["nope"]).contains("unknown command"));
     assert_eq!(world.run(&["batches", "--nope"]).status.code(), Some(2));
+    assert!(
+        world
+            .prints(&["auftrag", "--help"])
+            .contains("hansei auftrag")
+    );
     assert!(world.prints(&["version"]).starts_with("hansei "));
 }

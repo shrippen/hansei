@@ -20,5 +20,8 @@ pub fn name(key: KeyEvent) -> String {
     if key.modifiers.contains(KeyModifiers::CONTROL) {
         return format!("ctrl+{base}");
     }
+    if key.modifiers.contains(KeyModifiers::ALT) {
+        return format!("alt+{base}"); // no screen knows one: Esc and "a" can arrive as Alt+A
+    }
     base
 }

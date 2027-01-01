@@ -4,17 +4,28 @@ use std::time::Duration;
 
 use jiff::SignedDuration;
 
-/// Arguments that make no sense.
+/// Why a command does not run with its arguments.
 #[derive(Debug)]
-pub struct BadArgs(String);
+pub enum BadArgs {
+    /// Somebody asks for help.
+    Help,
+    Wrong(String),
+}
 
 impl Display for BadArgs {
     fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-        f.write_str(&self.0)
+        match self {
+            Self::Help => f.write_str("see \"hansei help\""),
+            Self::Wrong(why) => f.write_str(why),
+        }
     }
 }
 
 impl std::error::Error for BadArgs {}
+
+const HELP: [&str; 2] = ["h", "help"];
+const ON: &str = "true";
+const OFF: &str = "false";
 
 /// What a command takes: switches stand alone, options have a value.
 pub struct Accepts {
@@ -47,18 +58,24 @@ impl Args {
                 Some((name, value)) => (name, Some(value.to_owned())),
                 None => (option, None),
             };
+            if HELP.contains(&name) {
+                return Err(BadArgs::Help);
+            }
             let value = if accepts.options.contains(&name) {
                 value.or_else(|| words.next().cloned())
-            } else if accepts.switches.contains(&name) && value.is_none() {
-                Some(String::new())
+            } else if accepts.switches.contains(&name) {
+                value.or_else(|| Some(ON.to_owned()))
             } else {
-                return Err(BadArgs(format!(
+                return Err(BadArgs::Wrong(format!(
                     "unknown option {word}, see \"hansei help\""
                 )));
             };
             let Some(value) = value else {
-                return Err(BadArgs(format!("{word} needs a value")));
+                return Err(BadArgs::Wrong(format!("{word} needs a value")));
             };
+            if accepts.switches.contains(&name) && ![ON, OFF].contains(&value.as_str()) {
+                return Err(BadArgs::Wrong(format!("{word} is neither {ON} nor {OFF}")));
+            }
             parsed.given.insert(name.to_owned(), value);
         }
         parsed.rest.extend(words.cloned());
@@ -66,7 +83,7 @@ impl Args {
     }
 
     pub fn has(&self, switch: &str) -> bool {
-        self.given.contains_key(switch)
+        self.value(switch) == ON
     }
 
     /// The value of an option, empty without one.
@@ -81,18 +98,18 @@ impl Args {
         items.map(str::to_owned).collect()
     }
 
-    /// A time like "15m" or "1h30m"; None without one and for 0.
+    /// A time like "15m" or "1h30m"; None without one, for 0 and for less.
     pub fn time(&self, option: &str) -> Result<Option<Duration>, BadArgs> {
-        let text = self.value(option);
-        if matches!(text, "" | "0") {
+        let Some(text) = self.given.get(option).filter(|text| *text != "0") else {
             return Ok(None);
-        }
-        let time = text.parse::<SignedDuration>().ok();
-        let time = time.and_then(|time| Duration::try_from(time).ok());
-        let Some(time) = time else {
-            return Err(BadArgs(format!("--{option}: {text:?} is no time like 15m")));
         };
-        Ok(Some(time).filter(|time| !time.is_zero()))
+        let Ok(time) = text.parse::<SignedDuration>() else {
+            return Err(BadArgs::Wrong(format!(
+                "--{option}: {text:?} is no time like 15m"
+            )));
+        };
+        let time = Duration::try_from(time).ok();
+        Ok(time.filter(|time| !time.is_zero()))
     }
 }
 
@@ -117,6 +134,9 @@ mod tests {
         assert_eq!(args.list("in"), ["IT"]);
         assert_eq!(args.rest, ["a", "--in", "b"]);
 
+        assert!(parse("--wait=true").unwrap().has("wait"));
+        assert!(!parse("--wait=false").unwrap().has("wait"));
+
         let args = parse("--in IT,Neu -- --wait").unwrap();
         assert!(!args.has("wait"));
         assert_eq!(args.list("in"), ["IT", "Neu"]);
@@ -131,15 +151,24 @@ mod tests {
     }
 
     #[test]
+    fn asks_for_help() {
+        for line in ["--help", "-h", "--wait -help x"] {
+            assert!(matches!(parse(line), Err(BadArgs::Help)), "{line}");
+        }
+        assert!(parse("text --help").is_ok());
+    }
+
+    #[test]
     fn reads_times() {
         let time = |line: &str| parse(line).unwrap().time("idle");
         assert_eq!(time("").unwrap(), None);
         assert_eq!(time("--idle 0").unwrap(), None);
         assert_eq!(time("--idle 0s").unwrap(), None);
+        assert_eq!(time("--idle -5m").unwrap(), None);
         let quarter = Duration::from_secs(900);
         assert_eq!(time("--idle 15m").unwrap(), Some(quarter));
         assert_eq!(time("--idle 1h30m").unwrap(), Some(quarter * 6));
         assert!(time("--idle 15").is_err());
-        assert!(time("--idle -5m").is_err());
+        assert!(time("--idle=").is_err());
     }
 }

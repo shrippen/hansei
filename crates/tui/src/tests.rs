@@ -1,4 +1,5 @@
 mod costs;
+mod drawing;
 mod errors;
 mod field;
 mod folds;
@@ -14,8 +15,8 @@ use hansei_service::{Api, Options, Service};
 use hansei_testvault::TestVault;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use tempfile::TempDir;
-use unicode_width::UnicodeWidthStr;
 
+use crate::layout::cells;
 use crate::model::{Commands, Model, Msg, Screen};
 
 const CODENAME: &str = "codename";
@@ -128,7 +129,7 @@ impl Tui {
         }
         let lines: Vec<String> = lines.iter().map(ToString::to_string).collect();
         for line in &lines {
-            assert_eq!(line.width(), self.width, "{line:?}");
+            assert_eq!(cells(line), self.width, "{line:?}");
         }
         lines.join("\n")
     }

@@ -4,8 +4,8 @@ use hansei_batch::{Decision, Scope};
 use hansei_service::{FeedbackInput, ReasonView};
 use ratatui::crossterm::event::KeyEvent;
 use ratatui::text::Line;
-use unicode_width::UnicodeWidthStr;
 
+use crate::layout::cells;
 use crate::model::{Commands, Input, Model, Msg, load};
 use crate::theme::Paint;
 
@@ -207,7 +207,7 @@ impl Model {
         for (at, reason) in self.reasons().into_iter().enumerate() {
             let part = format!("{} {}", at + 1, reason.label);
             match lines.last_mut() {
-                Some(line) if line.width() + REASON_GAP.width() + part.width() <= width => {
+                Some(line) if cells(line) + cells(REASON_GAP) + cells(&part) <= width => {
                     line.push_str(REASON_GAP);
                     line.push_str(&part);
                 }

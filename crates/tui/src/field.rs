@@ -59,6 +59,15 @@ impl Field {
         })
     }
 
+    /// The end of the word right of the cursor.
+    fn word_end(&self) -> usize {
+        let right = &self.text[self.at..];
+        let word = right.trim_start();
+        let gap = right.len() - word.len();
+        let word = word.find(char::is_whitespace).unwrap_or(word.len());
+        self.at + gap + word
+    }
+
     fn line_start(&self) -> usize {
         self.text[..self.at].rfind('\n').map_or(0, |at| at + 1)
     }
@@ -80,6 +89,9 @@ impl Field {
             self.on_control(key.code);
             return;
         }
+        if key.modifiers.contains(KeyModifiers::ALT) && self.on_alt(key.code) {
+            return;
+        }
         match key.code {
             KeyCode::Char(c) => self.insert(c.encode_utf8(&mut [0; 4])),
             KeyCode::Enter => self.insert("\n"),
@@ -95,12 +107,28 @@ impl Field {
         }
     }
 
+    /// Moves or deletes by words; false for a key that does not.
+    fn on_alt(&mut self, code: KeyCode) -> bool {
+        match code {
+            KeyCode::Char('b') | KeyCode::Left => self.at = self.word_start(),
+            KeyCode::Char('f') | KeyCode::Right => self.at = self.word_end(),
+            KeyCode::Char('d') | KeyCode::Delete => self.remove(self.at, self.word_end()),
+            KeyCode::Backspace => self.remove(self.word_start(), self.at),
+            _ => return false,
+        }
+        true
+    }
+
     fn on_control(&mut self, code: KeyCode) {
         match code {
             KeyCode::Char('a') => self.at = self.line_start(),
             KeyCode::Char('e') => self.at = self.line_end(),
             KeyCode::Char('u') => self.remove(self.line_start(), self.at),
             KeyCode::Char('k') => self.remove(self.at, self.line_end()),
+            KeyCode::Char('h') => self.remove(self.before(), self.at),
+            KeyCode::Char('d') => self.remove(self.at, self.after()),
+            KeyCode::Left => self.at = self.word_start(),
+            KeyCode::Right => self.at = self.word_end(),
             KeyCode::Char('w') | KeyCode::Backspace => self.remove(self.word_start(), self.at),
             _ => {}
         }

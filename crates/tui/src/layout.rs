@@ -1,8 +1,9 @@
 //! Blocks of styled lines: measuring, cutting, wrapping and putting them together.
 
+use ratatui::buffer::CellWidth;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::theme::Paint;
 
@@ -11,11 +12,30 @@ pub type Lines = Vec<Line<'static>>;
 const MORE: &str = "…";
 const MIN_WRAP: usize = 8;
 
+/// The cells a text takes, as ratatui draws it: one sign after the other, e.g. "👨‍👩‍👧" in two
+/// cells, and none for a control character.
+pub fn cells(text: &str) -> usize {
+    text.graphemes(true).map(sign_cells).sum()
+}
+
+fn sign_cells(sign: &str) -> usize {
+    if sign.contains(char::is_control) {
+        0
+    } else {
+        sign.cell_width().into()
+    }
+}
+
+/// The cells a line takes.
+pub fn line_cells(line: &Line) -> usize {
+    line.spans.iter().map(|span| cells(&span.content)).sum()
+}
+
 /// The start of a text that fits into `width` cells, and how many it takes.
 pub fn head(text: &str, width: usize) -> (&str, usize) {
     let mut used = 0;
-    for (at, c) in text.char_indices() {
-        let cells = c.width().unwrap_or(0);
+    for (at, sign) in text.grapheme_indices(true) {
+        let cells = sign_cells(sign);
         if used + cells > width {
             return (&text[..at], used);
         }
@@ -29,7 +49,7 @@ pub fn trunc(text: &str, width: usize) -> String {
     if width == 0 {
         return String::new();
     }
-    if text.width() <= width {
+    if cells(text) <= width {
         return text.to_owned();
     }
     format!("{}{MORE}", head(text, width - 1).0)
@@ -38,7 +58,7 @@ pub fn trunc(text: &str, width: usize) -> String {
 /// A text cut or filled up to exactly `width` cells.
 pub fn column(text: &str, width: usize) -> String {
     let text = trunc(text, width);
-    let rest = width.saturating_sub(text.width());
+    let rest = width.saturating_sub(cells(&text));
     text + &" ".repeat(rest)
 }
 
@@ -48,7 +68,7 @@ pub fn wrap(text: &str, width: usize) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for word in text.split_whitespace() {
         match out.last_mut() {
-            Some(line) if line.width() + 1 + word.width() <= width => {
+            Some(line) if cells(line) + 1 + cells(word) <= width => {
                 line.push(' ');
                 line.push_str(word);
             }
@@ -94,7 +114,7 @@ pub fn fit(lines: Lines, width: usize, height: usize) -> Lines {
 
 /// A line in the middle of `width` cells.
 pub fn center(line: Line<'static>, width: usize) -> Line<'static> {
-    let left = width.saturating_sub(line.width()) / 2;
+    let left = width.saturating_sub(line_cells(&line)) / 2;
     let mut spans = vec![Span::raw(" ".repeat(left))];
     spans.extend(line.spans);
     fill(spans.into(), width)
@@ -115,7 +135,9 @@ pub fn beside(blocks: Vec<Lines>) -> Lines {
 /// The two ends of a line, apart as far as `width` allows.
 pub fn spread(left: Vec<Span<'static>>, right: Span<'static>, width: usize) -> Line<'static> {
     let mut line = Line::from(left);
-    let gap = width.saturating_sub(line.width() + right.width()).max(1);
+    let gap = width
+        .saturating_sub(line_cells(&line) + cells(&right.content))
+        .max(1);
     line.spans.push(" ".repeat(gap).into());
     line.spans.push(right);
     line

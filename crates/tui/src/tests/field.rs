@@ -38,6 +38,28 @@ fn edits_text() {
     assert_eq!(field.text(), "rößär\n");
 }
 
+/// The same keys as in a shell.
+#[test]
+fn edits_by_words() {
+    let mut field = Field::default();
+    let mut press = |code, modifiers| {
+        field.on_key(KeyEvent::new(code, modifiers));
+        field.text().to_owned()
+    };
+    let (alt, control) = (KeyModifiers::ALT, KeyModifiers::CONTROL);
+    for c in "eins zwei drei".chars() {
+        press(KeyCode::Char(c), KeyModifiers::NONE);
+    }
+    press(KeyCode::Char('b'), alt);
+    press(KeyCode::Left, control);
+    assert_eq!(press(KeyCode::Char('d'), alt), "eins  drei");
+    assert_eq!(press(KeyCode::Char('h'), control), "eins drei");
+    press(KeyCode::Char('f'), alt);
+    assert_eq!(press(KeyCode::Backspace, alt), "eins ");
+    press(KeyCode::Home, KeyModifiers::NONE);
+    assert_eq!(press(KeyCode::Char('d'), control), "ins ");
+}
+
 #[test]
 fn wraps_and_moves_by_rows() {
     let mut field = Field::default();

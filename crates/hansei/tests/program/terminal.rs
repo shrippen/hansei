@@ -1,6 +1,6 @@
 //! The terminal interface in a real pseudo terminal.
 
-use std::fs::{File, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
@@ -9,10 +9,11 @@ use std::sync::mpsc::{Receiver, channel};
 use std::thread;
 use std::time::Instant;
 
+use rustix::process::Signal;
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 use rustix::termios::{LocalModes, Winsize, tcgetattr, tcsetwinsize};
 
-use crate::world::{PATIENCE, POLL, World, terminate};
+use crate::world::{PATIENCE, POLL, World, signal};
 
 const SIZE: Winsize = Winsize {
     ws_row: 40,
@@ -20,6 +21,7 @@ const SIZE: Winsize = Winsize {
     ws_xpixel: 0,
     ws_ypixel: 0,
 };
+const SHOW_CURSOR: &str = "\x1b[?25h";
 const LEAVE_SCREEN: &str = "\x1b[?1049l";
 
 struct Terminal {
@@ -137,12 +139,40 @@ fn edits_in_your_editor() {
     terminal.ends();
 }
 
+/// Ctrl+C in the editor reaches Hansei too. It goes on and removes the file with the secrets.
+#[test]
+fn ctrl_c_in_your_editor() {
+    let world = World::with_settings();
+    world.prints(&["befunde", "--batch", "codename"]);
+    let editor = world.script(
+        "editor",
+        "echo opened; while [ -e \"$1\" ]; do read x && exit 1; done",
+    );
+    let mut terminal = Terminal::open(&world, &editor);
+    terminal.wait_for("Klartext-Secrets");
+    terminal.press("\t");
+    terminal.wait_for("v1");
+    terminal.press("e");
+    terminal.wait_for("opened\r\n");
+    assert!(terminal.seen.contains(SHOW_CURSOR), "{:?}", terminal.seen);
+    signal(terminal.child.id(), Signal::INT);
+    terminal.press("\n");
+    terminal.wait_for("exit status: 1");
+    let files = fs::read_dir(world.path("")).unwrap().flatten();
+    let mut names = files.map(|file| file.file_name().into_string().unwrap());
+    assert!(!names.any(|name| name.starts_with("hansei-")));
+    terminal.press("q");
+    terminal.ends();
+}
+
 /// A signal ends it like a key does.
 #[test]
 fn a_signal_gives_the_terminal_back() {
-    let world = World::with_settings();
-    let mut terminal = Terminal::open(&world, "true");
-    terminal.wait_for("HANSEI");
-    terminate(terminal.child.id());
-    terminal.ends();
+    for end in [Signal::TERM, Signal::INT] {
+        let world = World::with_settings();
+        let mut terminal = Terminal::open(&world, "true");
+        terminal.wait_for("HANSEI");
+        signal(terminal.child.id(), end);
+        terminal.ends();
+    }
 }

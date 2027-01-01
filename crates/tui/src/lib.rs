@@ -26,6 +26,7 @@ mod update;
 mod view;
 
 use std::io::{self, stdout};
+use std::panic;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -34,13 +35,18 @@ use std::time::{Duration, Instant};
 
 use hansei_config::Style;
 use hansei_service::{Api, Event};
-use ratatui::DefaultTerminal;
+use ratatui::backend::CrosstermBackend;
+use ratatui::crossterm::cursor::Show;
 use ratatui::crossterm::event::{
     self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
     Event as Input, KeyEventKind,
 };
 use ratatui::crossterm::execute;
+use ratatui::crossterm::terminal::{
+    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
+};
 use ratatui::text::Text;
+use ratatui::{DefaultTerminal, Terminal};
 
 use crate::model::{Commands, Model, Msg};
 
@@ -49,8 +55,9 @@ const POLL: Duration = Duration::from_millis(40);
 /// Ages and toasts move on even if nothing happens.
 const TICK: Duration = Duration::from_secs(1);
 
-/// Runs the interface until you leave it or `stop` is set.
-pub fn run(api: &Arc<dyn Api>, lang: &str, style: Style, stop: &AtomicBool) -> io::Result<()> {
+/// Runs the interface until you leave it or `stop` is set, e.g. by a signal. Ctrl+C in your
+/// editor reaches Hansei too and does not end it.
+pub fn run(api: &Arc<dyn Api>, lang: &str, style: Style, stop: &Stop) -> io::Result<()> {
     let mut screen = Screen::open()?;
     let (sender, messages) = channel();
     let (events, _stop) = api.subscribe();
@@ -65,7 +72,7 @@ pub fn run(api: &Arc<dyn Api>, lang: &str, style: Style, stop: &AtomicBool) -> i
     model.update(Msg::Size(size.width, size.height));
     start(api, &sender, Model::start());
     let mut drawn: Option<Instant> = None;
-    while !model.is_over && !stop.load(Ordering::Relaxed) {
+    while !model.is_over && !stop.is_set() {
         if drawn.is_none_or(|at| at.elapsed() >= TICK) {
             screen.draw(&mut model)?;
             drawn = Some(Instant::now());
@@ -77,12 +84,27 @@ pub fn run(api: &Arc<dyn Api>, lang: &str, style: Style, stop: &AtomicBool) -> i
         if let Some(what) = model.external.take() {
             screen.leave();
             let message = external::edit(api.as_ref(), &what, model.layout());
+            stop.interrupt.store(false, Ordering::Relaxed);
             screen.enter()?;
             start(api, &sender, model.update(message));
             drawn = None;
         }
     }
     Ok(())
+}
+
+/// Ends the interface from outside.
+#[derive(Default)]
+pub struct Stop {
+    /// SIGINT: while your editor has the terminal it is not meant for Hansei.
+    pub interrupt: Arc<AtomicBool>,
+    pub end: Arc<AtomicBool>,
+}
+
+impl Stop {
+    fn is_set(&self) -> bool {
+        self.interrupt.load(Ordering::Relaxed) || self.end.load(Ordering::Relaxed)
+    }
 }
 
 /// Runs commands in the background; their messages come back through the channel.
@@ -135,21 +157,15 @@ struct Screen {
 
 impl Screen {
     fn open() -> io::Result<Self> {
-        let terminal = ratatui::try_init()?;
-        let mut screen = Self { terminal };
-        screen.grab_input()?;
-        Ok(screen)
+        restore_on_panic();
+        Ok(Self { terminal: grab()? })
     }
 
     /// Takes the terminal again after [`Screen::leave`]. Not with a new `Screen`: dropping the
     /// old one would give it back once more.
     fn enter(&mut self) -> io::Result<()> {
-        self.terminal = ratatui::try_init()?;
-        self.grab_input()
-    }
-
-    fn grab_input(&mut self) -> io::Result<()> {
-        execute!(stdout(), EnableMouseCapture, EnableBracketedPaste)
+        self.terminal = grab()?;
+        Ok(())
     }
 
     fn draw(&mut self, model: &mut Model) -> io::Result<()> {
@@ -161,8 +177,7 @@ impl Screen {
     }
 
     fn leave(&mut self) {
-        let _ = execute!(stdout(), DisableMouseCapture, DisableBracketedPaste);
-        ratatui::restore();
+        give_back();
     }
 }
 
@@ -170,4 +185,43 @@ impl Drop for Screen {
     fn drop(&mut self) {
         self.leave();
     }
+}
+
+fn grab() -> io::Result<DefaultTerminal> {
+    enable_raw_mode()?;
+    let grabbed = execute!(
+        stdout(),
+        EnterAlternateScreen,
+        EnableMouseCapture,
+        EnableBracketedPaste
+    );
+    let terminal = grabbed.and_then(|()| Terminal::new(CrosstermBackend::new(stdout())));
+    if terminal.is_err() {
+        give_back();
+    }
+    terminal
+}
+
+fn give_back() {
+    let _ = execute!(
+        stdout(),
+        DisableBracketedPaste,
+        DisableMouseCapture,
+        LeaveAlternateScreen,
+        Show
+    );
+    let _ = disable_raw_mode();
+}
+
+/// A panic of this thread ends Hansei: its message has to be readable. Not with ratatui's own
+/// start, which gives the terminal back for a panic in any thread while Hansei goes on.
+fn restore_on_panic() {
+    let interface = thread::current().id();
+    let report = panic::take_hook();
+    panic::set_hook(Box::new(move |info| {
+        if thread::current().id() == interface {
+            give_back();
+        }
+        report(info);
+    }));
 }
