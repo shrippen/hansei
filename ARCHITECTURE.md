@@ -40,6 +40,7 @@ the layers, as a crate reaches only what its `Cargo.toml` lists. New is `crates/
 replaces a file in one step, for every crate that stores something. `crates/wire/` holds the
 messages on the socket; `crates/kde/`, the client of the KDE app, takes only them and the settings
 from the core. It runs and ships already.
+`crates/hansei/` is the program (`cmd/hansei`), `crates/tui/` the terminal interface.
 Only `crates/llm` uses an async runtime, so that a run can be stopped while it waits; everything
 else works with threads.
 
