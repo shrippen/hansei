@@ -41,13 +41,7 @@ pub fn prepare(dir: &Path, lang: &str) -> Result {
     }
     let world = World::load()?;
     let vault = dir.join("vault");
-    let notes = [&world.rulebook, &world.agent].into_iter();
-    for note in notes.chain(&world.notes).chain(&world.private) {
-        let path = vault.join(&note.path);
-        fs::create_dir_all(path.parent().unwrap_or(&vault))?;
-        fs::write(path, with_dates(note.content.to(lang))?)?;
-    }
-
+    write_notes(&world, &vault, lang)?;
     write_settings(&world, dir, &vault, lang)?;
     let mut store = Store::open(&data(dir))?;
     for (at, def) in world.batches.iter().enumerate() {
@@ -56,6 +50,16 @@ pub fn prepare(dir: &Path, lang: &str) -> Result {
     drop(store);
     seed_stats(&world, &data(dir))?;
     accept_done(world, dir, lang)
+}
+
+fn write_notes(world: &World, vault: &Path, lang: &str) -> Result {
+    let notes = [&world.rulebook, &world.agent].into_iter();
+    for note in notes.chain(&world.notes).chain(&world.private) {
+        let path = vault.join(&note.path);
+        fs::create_dir_all(path.parent().unwrap_or(vault))?;
+        fs::write(path, with_dates(note.content.to(lang))?)?;
+    }
+    Ok(())
 }
 
 fn with_dates(text: &str) -> Result<String> {
