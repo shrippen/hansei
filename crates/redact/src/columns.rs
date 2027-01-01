@@ -10,35 +10,41 @@ use std::ops::Range;
 
 use crate::{is_cell_secret, names_setting, patterns};
 
+/// Where a line stands.
+enum Place {
+    /// Outside of a table; holds the line before, which may be a head.
+    Before(Option<Range<usize>>),
+    /// Below the head of a table; holds the columns with secrets.
+    Table(Vec<usize>),
+}
+
 /// The secret cells of all columns whose head names a secret.
 pub fn find(text: &str) -> Vec<Range<usize>> {
     let mut out = Vec::new();
-    let mut head: Option<Range<usize>> = None;
-    // Which columns of the current table hold secrets; empty outside of a table.
-    let mut secret: Vec<usize> = Vec::new();
+    let mut place = Place::Before(None);
 
     for line in lines(text) {
         let content = &text[line.clone()];
         if !content.contains('|') {
-            (head, secret) = (None, Vec::new());
+            place = Place::Before(None);
             continue;
         }
 
-        if patterns::TABLE_RULE.is_match(content) {
-            let names = head.take().map(|head| cells(text, head));
-            secret = names.map_or_else(Vec::new, |names| secret_columns(text, &names));
-            continue;
+        match &mut place {
+            Place::Before(Some(head)) if patterns::TABLE_RULE.is_match(content) => {
+                place = Place::Table(secret_columns(text, &cells(text, head.clone())));
+            }
+            Place::Before(before) => *before = Some(line),
+            // Another line of dashes is a row: `| - | - |`.
+            Place::Table(secret) => {
+                let row = cells(text, line);
+                let held = secret.iter().filter_map(|&column| row.get(column));
+                out.extend(
+                    held.filter(|cell| is_cell_secret(&text[(*cell).clone()]))
+                        .cloned(),
+                );
+            }
         }
-
-        if !secret.is_empty() {
-            let row = cells(text, line.clone());
-            let held = secret.iter().filter_map(|&column| row.get(column));
-            out.extend(
-                held.filter(|cell| is_cell_secret(&text[(*cell).clone()]))
-                    .cloned(),
-            );
-        }
-        head = Some(line);
     }
     out
 }
@@ -64,6 +70,8 @@ fn lines(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
 
 /// The cells of a row without markup around them. `\|` is no border: `[[Gitea\|Git]]`.
 fn cells(text: &str, row: Range<usize>) -> Vec<Range<usize>> {
+    let item = patterns::ROW_ITEM.find(&text[row.clone()]);
+    let row = item.map_or(row.start, |item| row.start + item.end() - 1)..row.end;
     let row = trim(text, row, |c| c.is_whitespace() || c == '>');
     let row = match text[row.clone()].strip_prefix('|') {
         Some(_) => row.start + 1..row.end,

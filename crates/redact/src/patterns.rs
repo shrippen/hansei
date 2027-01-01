@@ -25,6 +25,8 @@ patterns! {
     TABLE = r"(?im)\|[SPACE]*(?:\*\*)?[^|\n]*(?:passwor[dt]|passphrase|kennwort|passwd|pwd|secret|geheimnis|token|api[_\- ]?key|app[_\- ]?key|client[_\- ]?secret|private[_\- ]?key)[^|\n]*?(?:\*\*)?[SPACE]*\|[SPACE]*`?([^|\n`]*?)`?[SPACE]*\|";
     /// What `TABLE` takes for a key, in the head of a column.
     TABLE_KEY = r"(?i)passwor[dt]|passphrase|kennwort|passwd|pwd|secret|geheimnis|token|api[_\- ]?key|app[_\- ]?key|client[_\- ]?secret|private[_\- ]?key";
+    /// A list item before the first border of a row: "- | Dienst | Passwort |".
+    ROW_ITEM = r"^[SPACE>]*(?:[\-*+]|[0-9]+[.)])[SPACE]+\|";
     /// The line below the head of a table: "|---|:--:|".
     TABLE_RULE = r"^[SPACE>|:\-]*-[SPACE>|:\-]*$";
     /// Known token formats (sk-ant-…, ghp_…, AKIA…).
@@ -58,9 +60,9 @@ patterns! {
             | (?:siehe|see|vaultwarden|bitwarden|keepass(?:xc|dx|2)?|keychain|kwallet|env|ssh|oauth2?|oidc|sso
                 |totp|2fa|mfa|hash(?:ed)?|bcrypt|argon2(?:id?)?)(?:[-_]\p{L}+)*
           )(?:[:/] | [,;.?)*_]*(?:[SPACE\x20]|$))
-        | (?:n/?a|none|null|keine?[mnrs]?|leere?[mnrs]?|noch|notwendig|ja/nein|yes/no|true/false|empty|true|false|ja|nein|yes|no|required|erforderlich|optional
+        | (?:n/?a|none|keine?[mnrs]?|leere?[mnrs]?|noch|notwendig|ja/nein|yes/no|true/false|empty|true|false|ja|nein|yes|no|required|erforderlich|optional
             |x+(?:-x+)*|•+|\.\.\.|…|—|-+)[,;.:?)*_]*(?:[SPACE\x20]|$)
-        | $
+        | (?:null[,;}\])]*)?$
     )"#;
     /// A placeholder of the `Redactor`.
     PLACEHOLDER = r"⟦GEHEIM_[0-9]+⟧";

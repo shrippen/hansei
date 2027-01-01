@@ -177,6 +177,7 @@ fn finds_secrets_behind_references() {
         "${DB_PASSWORD-geheim123}",
         "${DB_PASSWORD}geheim123",
         "${{ secrets.DB || 'geheim123' }}",
+        "null Bock2026!",
     ] {
         assert_eq!(found(&format!("Passwort: {value}")), [value]);
     }
@@ -192,6 +193,7 @@ fn finds_secrets_behind_references() {
         "${{ secrets.DB_PASSWORD }}",
         "env('DB_PASSWORD', '')",
         "null",
+        "null,",
     ] {
         let line = format!("Passwort: {value}");
         assert!(find(&line).is_empty(), "{line:?}: {:?}", found(&line));
@@ -205,6 +207,7 @@ fn hides_the_whole_value() {
         (r#"Passwort: "abcd"efgh12"#, r#"abcd"efgh12"#),
         (r#"Passwort: "abcd\"efgh12", neu"#, r#"abcd\"efgh12"#),
         (r#"Passwort: "abcd # efgh12" # alt"#, "abcd # efgh12"),
+        (r#""password": "ab\" cdefgh12","#, r#"ab\" cdefgh12"#),
         ("Passwort: abcd #efgh12", "abcd #efgh12"),
         ("Passwort: abcd1234 # alt", "abcd1234"),
         ("Passwort: abcd1234 #", "abcd1234"),
@@ -247,8 +250,22 @@ fn finds_secrets_in_a_column() {
     let names = "| Dienst | Token-URL |\n|---|---|\n| Gitea | https://a.b/token |";
     assert!(find(names).is_empty(), "{:?}", found(names));
 
-    let row = "| Passwort | Token | geheim123 |";
-    assert!(!mask(row).contains("geheim123"), "{}", mask(row));
+    for rows in [
+        "| - | - |\n| Immich | geheim123 |",
+        "|---|---|\n| Immich | geheim123 |",
+    ] {
+        let text = format!("| Dienst | Passwort |\n|---|---|\n{rows}");
+        assert_eq!(found(&text), ["geheim123"], "{text}");
+    }
+    let item = "- | Dienst | Passwort |\n  |---|---|\n  | Immich | geheim123 |";
+    assert_eq!(found(item), ["geheim123"]);
+
+    for row in [
+        "| Passwort | Token | geheim123 |",
+        "| Passwort | Token | Admin-Passwort | geheim123 |",
+    ] {
+        assert!(!mask(row).contains("geheim123"), "{}", mask(row));
+    }
 }
 
 /// One line with very many keys, e.g. a pasted configuration, must not stall the check.

@@ -1,5 +1,6 @@
 //! The single checks. Each takes one note and returns its findings in line or key order.
 
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
@@ -30,16 +31,43 @@ static COMPOSE_IMAGE: LazyLock<Regex> =
     LazyLock::new(|| fixed(r"(?m)^[\t\n\x0c\r ]+image:[\t\n\x0c\r ]*[^\t\n\x0c\r ]+"));
 static DAY: LazyLock<Regex> = LazyLock::new(|| fixed(r"^([0-9]{4})-([0-9]{2})-([0-9]{2})$"));
 
-pub(crate) fn secrets(path: &str, content: &str, lines: &[&str]) -> Vec<Finding> {
+/// A note's text by line, and its lines for display.
+pub(crate) struct Text<'a> {
+    content: &'a str,
+    pub lines: Vec<&'a str>,
+    /// Without secrets; made when the first finding quotes a line.
+    masked: OnceCell<String>,
+}
+
+impl<'a> Text<'a> {
+    pub(crate) fn new(content: &'a str) -> Self {
+        Self {
+            content,
+            lines: content.split('\n').collect(),
+            masked: OnceCell::new(),
+        }
+    }
+
+    /// A line (from 0) for display. It is masked as part of the note: only the head of a
+    /// table may say that a cell is a password.
+    fn excerpt(&self, at: usize) -> String {
+        let masked = self
+            .masked
+            .get_or_init(|| hansei_redact::mask(self.content));
+        excerpt(masked.split('\n').nth(at).unwrap_or_default())
+    }
+}
+
+pub(crate) fn secrets(path: &str, text: &Text) -> Vec<Finding> {
     let finding = |m: hansei_redact::Match| {
-        let line = content[..m.start].matches('\n').count();
+        let line = text.content[..m.start].matches('\n').count();
         Finding {
-            excerpt: excerpt(lines[line]),
+            excerpt: text.excerpt(line),
             detail: m.kind.as_str().to_owned(),
             ..Finding::new(Id::Secret, path, line + 1)
         }
     };
-    hansei_redact::find(content)
+    hansei_redact::find(text.content)
         .into_iter()
         .map(finding)
         .collect()
@@ -73,10 +101,10 @@ pub fn word_re(name: &str) -> Result<Regex, regex::Error> {
 }
 
 /// Finds old names outside link targets.
-pub(crate) fn codenames(path: &str, lines: &[&str], names: &[Codename]) -> Vec<Finding> {
+pub(crate) fn codenames(path: &str, text: &Text, names: &[Codename]) -> Vec<Finding> {
     let mut out = Vec::new();
     for name in names {
-        for (at, line) in lines.iter().enumerate() {
+        for (at, line) in text.lines.iter().enumerate() {
             if !name.re.is_match(&LINK_TARGET.replace_all(line, "")) {
                 continue;
             }
@@ -86,7 +114,7 @@ pub(crate) fn codenames(path: &str, lines: &[&str], names: &[Codename]) -> Vec<F
                 format!("{}→{}", name.old, name.repl)
             };
             out.push(Finding {
-                excerpt: excerpt(line),
+                excerpt: text.excerpt(at),
                 detail,
                 ..Finding::new(Id::Codename, path, at + 1)
             });
@@ -140,12 +168,16 @@ fn parse_date(text: &str) -> Option<Date> {
     .ok()
 }
 
-pub(crate) fn dead_links(vault: &Vault, note: &Note, lines: &[&str]) -> Vec<Finding> {
+pub(crate) fn dead_links(vault: &Vault, note: &Note, text: &Text) -> Vec<Finding> {
     let finding = |target: &String| {
         let link = format!("[[{target}");
-        let at = lines.iter().position(|l| l.contains(&link)).unwrap_or(0);
+        let at = text
+            .lines
+            .iter()
+            .position(|l| l.contains(&link))
+            .unwrap_or(0);
         Finding {
-            excerpt: excerpt(lines[at]),
+            excerpt: text.excerpt(at),
             detail: target.clone(),
             ..Finding::new(Id::DeadLink, &note.path, at + 1)
         }
@@ -158,22 +190,22 @@ pub(crate) fn dead_links(vault: &Vault, note: &Note, lines: &[&str]) -> Vec<Find
 }
 
 /// Finds fenced blocks that look like a full compose file (services: + image:).
-pub(crate) fn compose_copies(path: &str, lines: &[&str]) -> Vec<Finding> {
+pub(crate) fn compose_copies(path: &str, text: &Text) -> Vec<Finding> {
     let mut out = Vec::new();
     let mut open = None;
-    for (at, line) in lines.iter().enumerate() {
-        let text = line.trim();
-        if !FENCES.iter().any(|fence| text.starts_with(fence)) {
+    for (at, line) in text.lines.iter().enumerate() {
+        let line = line.trim();
+        if !FENCES.iter().any(|fence| line.starts_with(fence)) {
             continue;
         }
         let Some(start) = open.take() else {
             open = Some(at);
             continue;
         };
-        let block = lines[start + 1..at].join("\n");
+        let block = text.lines[start + 1..at].join("\n");
         if COMPOSE_SERVICES.is_match(&block) && COMPOSE_IMAGE.is_match(&block) {
             out.push(Finding {
-                excerpt: excerpt(lines[start]),
+                excerpt: text.excerpt(start),
                 detail: (at - start - 1).to_string(),
                 ..Finding::new(Id::Compose, path, start + 1)
             });

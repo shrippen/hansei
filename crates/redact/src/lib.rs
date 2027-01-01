@@ -145,12 +145,8 @@ fn cells(text: &str) -> Vec<Range<usize>> {
             out.push(cell.range());
         }
 
-        // A cell that is only the name of a secret is a key as well, e.g. "Token" in
-        // `| Passwort | Token | geheim123 |`.
-        let name = patterns::TABLE_KEY.find(cell.as_str());
-        if name.is_some_and(|name| name.as_str() == cell.as_str().trim()) {
-            at = text[..cell.start()].rfind('|').unwrap_or(at);
-        }
+        // The cell may be a key itself: `| Passwort | Token | geheim123 |`.
+        at = text[..cell.start()].rfind('|').unwrap_or(at);
     }
     out
 }
@@ -203,11 +199,12 @@ fn line_value(text: &str, from: usize, end: usize) -> Range<usize> {
         return from..from + value.len();
     };
 
-    // A quote inside a word does not close the value: `"abcd"efgh12`.
+    // A quote inside a word or behind a backslash does not close the value: `"abcd"efgh12`.
     let line = text[from..].split('\n').next().unwrap_or_default();
     let closing = line[1..].match_indices(quote).find(|(at, _)| {
         let next = line[1 + at + 1..].chars().next();
-        next.is_none_or(|c| c.is_whitespace() || ",;.:)]}|*".contains(c))
+        let is_end = next.is_none_or(|c| c.is_whitespace() || ",;.:)]}|*".contains(c));
+        is_end && !line[..1 + at].ends_with('\\')
     });
     let end = closing.map_or(end, |(at, _)| from + 1 + at);
     let value = text[from + 1..end.max(from + 1)].trim_end_matches([' ', '\t', '\r']);
