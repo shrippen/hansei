@@ -42,13 +42,13 @@ impl Field {
     }
 
     fn before(&self) -> usize {
-        let last = self.text[..self.at].chars().next_back();
-        self.at - last.map_or(0, char::len_utf8)
+        let last = self.text[..self.at].graphemes(true).next_back();
+        self.at - last.map_or(0, str::len)
     }
 
     fn after(&self) -> usize {
-        let next = self.text[self.at..].chars().next();
-        self.at + next.map_or(0, char::len_utf8)
+        let next = self.text[self.at..].graphemes(true).next();
+        self.at + next.map_or(0, str::len)
     }
 
     /// The start of the word left of the cursor.
