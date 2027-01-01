@@ -14,7 +14,7 @@ use hansei_vault::{Note, Vault};
 use jiff::{Timestamp, Zoned};
 
 pub use book::{Book, Reader, quoted, rulebook};
-use checks::Codename;
+use checks::{Codename, Text};
 pub use checks::{outside_links, word_re};
 pub use model::{Finding, Id, ORDER, Report, Summary};
 
@@ -82,16 +82,16 @@ struct Checker<'a> {
 impl Checker<'_> {
     fn note(&self, note: &Note, content: &str, kind: NoteKind) -> Vec<Finding> {
         let settings = &self.config.checks;
-        let lines: Vec<&str> = content.split('\n').collect();
+        let text = Text::new(content);
         let mut out = Vec::new();
 
         if check_on(settings.secrets) {
-            out.extend(checks::secrets(&note.path, content, &lines));
+            out.extend(checks::secrets(&note.path, &text));
         }
         // Deprecated notes are history: only secrets and dead links still matter there.
         if !is_deprecated(note) {
             if kind == NoteKind::Plain {
-                out.extend(checks::codenames(&note.path, &lines, &self.names));
+                out.extend(checks::codenames(&note.path, &text, &self.names));
             }
             out.extend(checks::required(
                 note,
@@ -105,10 +105,10 @@ impl Checker<'_> {
             ));
         }
         if check_on(settings.dead_links) {
-            out.extend(checks::dead_links(self.vault, note, &lines));
+            out.extend(checks::dead_links(self.vault, note, &text));
         }
         if check_on(settings.compose_copies) {
-            out.extend(checks::compose_copies(&note.path, &lines));
+            out.extend(checks::compose_copies(&note.path, &text));
         }
         out
     }

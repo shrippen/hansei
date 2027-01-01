@@ -248,7 +248,7 @@
     "rule": "secret",
     "path": "IT/Geheim/Werte.md",
     "line": 9,
-    "excerpt": "-----BEGIN PRIVATE KEY-----",
+    "excerpt": "••••••••••••",
     "detail": "private-key"
    },
    {

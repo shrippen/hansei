@@ -65,6 +65,22 @@ fn open_cloud(local_only: &[&str]) -> (Fixture, Log) {
     (start(vault, brain, |_| {}), sent)
 }
 
+/// A task from findings quotes lines of a table, whose head is not part of it.
+#[test]
+fn finding_hides_a_column() {
+    let (s, sent) = open_cloud(&[]);
+    let table = "| Dienst | Passwort |\n|---|---|\n| Immich | geheim987 |\n";
+    fs::write(s.path(NEXTCLOUD), format!("# Nextcloud\n\n{table}")).unwrap();
+
+    let b = s.finding_batch(Id::Secret.as_str(), "").unwrap();
+    wait(&s, &b.id);
+    let got = locked(&sent)[0].clone();
+    assert!(
+        got.contains("| Immich |") && !got.contains("geheim987"),
+        "sent: {got}"
+    );
+}
+
 /// A task from findings quotes the notes: those for local models only stay out of it.
 #[test]
 fn finding_local_only() {

@@ -45,6 +45,33 @@ fn check_finds_each_problem() {
     assert_eq!(report.summary[0].rule, Id::Secret.as_str());
 }
 
+/// Only the head of the table says that the column holds passwords, not the line alone.
+#[test]
+fn excerpts_hide_a_column() {
+    let vault = hansei_testvault::new();
+    let path = std::path::Path::new(&vault.config.vault).join("IT/Dienste/Nebelhorn/Nextcloud.md");
+    let table = "| Dienst | Passwort |\n|---|---|\n| [[Fehlt]] ZeroNAS | geheim987 |\n";
+    fs::write(&path, format!("# Nextcloud\n\n{table}")).unwrap();
+
+    let report = check(
+        &open(&vault.config),
+        &vault.config,
+        &at("2026-09-27T12:00:00Z"),
+    );
+    let of_row = report
+        .findings
+        .iter()
+        .filter(|f| f.excerpt.contains("[[Fehlt]]"));
+    let rules: Vec<&str> = of_row.map(|f| f.rule.as_str()).collect();
+    assert!(
+        rules.contains(&"secret") && rules.contains(&"dead-link"),
+        "{rules:?}"
+    );
+    for finding in &report.findings {
+        assert!(!finding.excerpt.contains("geheim987"), "{finding:?}");
+    }
+}
+
 #[test]
 fn rulebook_of_a_folder() {
     let TestVault { ref config, .. } = hansei_testvault::new();
@@ -63,7 +90,11 @@ fn codenames_skip_link_targets() {
         "![[ZeroWRT - Firewall.png]]",
         "Der Router ZeroWRT läuft noch.",
     ];
-    let found = checks::codenames("x.md", &lines, &checks::compile_names(&names));
+    let found = checks::codenames(
+        "x.md",
+        &Text::new(&lines.join("\n")),
+        &checks::compile_names(&names),
+    );
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].line, 3);
 }
@@ -129,8 +160,7 @@ fn golden() {
 #[test]
 fn secret_kinds_are_named() {
     let content = "sk-ant-erfunden-erfunden-1234\neyJerfunden00.erfunden0000.erfunden0000\n";
-    let lines: Vec<&str> = content.split('\n').collect();
-    let found = checks::secrets("x.md", content, &lines);
+    let found = checks::secrets("x.md", &Text::new(content));
     let names: Vec<&str> = found.iter().map(|f| f.detail.as_str()).collect();
     assert_eq!(names, ["token", "jwt"]);
 }

@@ -5,6 +5,7 @@
 //! note text ──redact──▶ "Passwort: ⟦GEHEIM_1⟧" ──AI──▶ answer ──restore──▶ note text
 //! ```
 
+mod columns;
 mod patterns;
 #[cfg(test)]
 mod tests;
@@ -78,14 +79,14 @@ pub fn find(text: &str) -> Vec<Match> {
         pattern.find_iter(text).for_each(|m| add(m.range(), kind));
     }
     for range in values(&patterns::URL_CREDS, text, 1) {
-        if !patterns::REFERENCE.is_match(&text[range.clone()]) {
+        if !is_reference(&text[range.clone()]) {
             add(range, Kind::UrlCreds);
         }
     }
     for range in key_values(text) {
         add(range, Kind::KeyValue);
     }
-    for range in cells(text) {
+    for range in cells(text).into_iter().chain(columns::find(text)) {
         add(range, Kind::Table);
     }
     merge(out)
@@ -107,12 +108,23 @@ fn values<'t>(
 fn key_values(text: &str) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     let mut at = 0;
+    // Keys behind each other share the end of their value; looking for it once keeps a long
+    // line quick.
+    let mut border = 0;
     while let Some(found) = patterns::KEY_VALUE.captures(&text[at..]) {
         let (Some(whole), Some(key)) = (found.get(0), found.get(1)) else {
             break;
         };
         at += whole.end();
-        if let Some(value) = key_value(text, key.as_str(), at) {
+        if names_setting(key.as_str()) {
+            continue;
+        }
+
+        if at >= border {
+            border = value_end(text, at);
+        }
+        let value = line_value(text, at, border);
+        if is_secret(&text[value.clone()]) {
             at = value.end;
             out.push(value);
         }
@@ -129,51 +141,74 @@ fn cells(text: &str) -> Vec<Range<usize>> {
             break;
         };
         at = row.end() - 1;
-        let value = cell.as_str().trim();
-        if is_secret(value) && !value.contains(' ') {
+        if is_cell_secret(cell.as_str()) {
             out.push(cell.range());
         }
+
+        // The cell may be a key itself: `| Passwort | Token | geheim123 |`.
+        at = text[..cell.start()].rfind('|').unwrap_or(at);
     }
     out
 }
 
-/// The value of a "key: value" line, which starts at `from`, unless the key only names a
-/// setting, e.g. `token_url`.
-fn key_value(text: &str, key: &str, from: usize) -> Option<Range<usize>> {
+/// Whether a key only names a setting about a secret, e.g. `token_url`.
+fn names_setting(key: &str) -> bool {
     let key = key.trim();
-    if patterns::SETTING_KEY.is_match(key) && !patterns::WEBHOOK.is_match(key) {
-        return None;
-    }
-    let end = text[from..].find('\n').map_or(text.len(), |at| from + at);
-    let range = line_value(text, from..end);
-    is_secret(&text[range.clone()]).then_some(range)
+    patterns::SETTING_KEY.is_match(key) && !patterns::WEBHOOK.is_match(key)
 }
 
 fn is_secret(value: &str) -> bool {
-    value.len() >= MIN_VALUE_LEN && !patterns::REFERENCE.is_match(value)
+    value.len() >= MIN_VALUE_LEN && !is_reference(value)
 }
 
-/// Narrows the rest of a line to the value: without a trailing " # comment" or table cell
-/// border, without surrounding quotes. A value with spaces (app passwords) stays whole.
-/// Example: `'hunter2'    # password` → hunter2.
-fn line_value(text: &str, rest: Range<usize>) -> Range<usize> {
-    let from = rest.start;
-    let mut value = &text[rest];
-    for border in [" #", " |"] {
-        value = value.split(border).next().unwrap_or(value);
-    }
-    value = value.trim_end_matches([' ', '\t', '\r']);
+/// A table holds prose too, so only a single word counts.
+fn is_cell_secret(cell: &str) -> bool {
+    let value = cell.trim();
+    is_secret(value) && !value.contains(' ')
+}
 
-    let end = from + value.len();
-    let Some(quote) = value
-        .chars()
-        .next()
-        .filter(|c| matches!(c, '"' | '\'' | '`'))
-    else {
-        return from..end;
+/// Whether a value only refers to a secret. Markup before it must be closed at the end of a
+/// word: "_siehe Vaultwarden_" refers to one, "_ssh_geheim" is one.
+fn is_reference(value: &str) -> bool {
+    let bare = value.trim_start_matches(['*', '_']);
+    let markup = &value[..value.len() - bare.len()];
+    let is_closed = bare.match_indices(markup).any(|(at, _)| {
+        let next = bare[at + markup.len()..].chars().next();
+        !next.is_some_and(char::is_alphanumeric)
+    });
+    (markup.is_empty() || bare.is_empty() || is_closed) && patterns::REFERENCE.is_match(bare)
+}
+
+/// Where the value from `from` ends at the latest: before a " # comment", the border of a
+/// table cell or the end of the line.
+fn value_end(text: &str, from: usize) -> usize {
+    let line = text[from..].split('\n').next().unwrap_or_default();
+    let end = patterns::VALUE_BORDER
+        .find(line)
+        .map_or(line.len(), |m| m.start());
+    from + end
+}
+
+/// Narrows a value to what stands between its quotes, or takes it up to `end`. A value with
+/// spaces (app passwords) stays whole.
+/// Example: `'hunter2'    # password` → hunter2.
+fn line_value(text: &str, from: usize, end: usize) -> Range<usize> {
+    let first = text[from..].chars().next();
+    let Some(quote) = first.filter(|c| matches!(c, '"' | '\'' | '`')) else {
+        let value = text[from..end].trim_end_matches([' ', '\t', '\r']);
+        return from..from + value.len();
     };
-    let closing = value[1..].find(quote).map_or(end, |at| from + 1 + at);
-    from + 1..closing
+
+    // A quote inside a word or behind a backslash does not close the value: `"abcd"efgh12`.
+    let line = text[from..].split('\n').next().unwrap_or_default();
+    let closing = line[1..].match_indices(quote).find(|(at, _)| {
+        let next = line[1 + at + 1..].chars().next();
+        let is_end = next.is_none_or(|c| c.is_whitespace() || ",;.:)]}|*".contains(c));
+        is_end && !line[..1 + at].ends_with('\\')
+    });
+    let end = closing.map_or(end, |(at, _)| from + 1 + at);
+    let value = text[from + 1..end.max(from + 1)].trim_end_matches([' ', '\t', '\r']);
+    from + 1..from + 1 + value.len()
 }
 
 /// Sorts matches and joins those that overlap, so that nothing of either is left.
