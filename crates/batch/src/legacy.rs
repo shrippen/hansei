@@ -108,14 +108,7 @@ fn legacy_file(rel: &str, base: Option<String>, content: String) -> Option<File>
     if !hansei_diff::compare(&base, &content).changed() {
         return None;
     }
-    let base_hash = hansei_vault::hash(&base);
-    let mut file = File {
-        path: rel.to_owned(),
-        base,
-        base_hash,
-        exists,
-        ..File::default()
-    };
+    let mut file = File::new(rel, &base, exists);
     file.add_version(Version {
         content,
         author: Author::Import,

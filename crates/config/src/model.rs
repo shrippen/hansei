@@ -32,6 +32,18 @@ pub enum ProviderKind {
     Other(String),
 }
 
+impl ProviderKind {
+    /// The name as in the settings file.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Anthropic => "anthropic",
+            Self::OpenAi => "openai",
+            Self::Demo => "demo",
+            Self::Other(name) => name,
+        }
+    }
+}
+
 impl Default for ProviderKind {
     fn default() -> Self {
         Self::Other(String::new())

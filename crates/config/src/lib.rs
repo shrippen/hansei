@@ -9,8 +9,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
-pub use folders::within;
-use folders::{clean_folder, clean_folders, expand_home};
+pub use folders::{clean_folder, within};
+use folders::{clean_folders, expand_home};
 pub use model::{Andon, Checks, Config, Provider, ProviderKind, Rulebook, Style};
 
 const DEFAULT_BATCH_FILES: usize = 15;
@@ -91,6 +91,13 @@ fn home() -> PathBuf {
 impl Config {
     /// Reads the settings and fills defaults.
     pub fn load(path: &Path) -> Result<Self, Error> {
+        let config = Self::read(path)?;
+        config.validate()?;
+        Ok(config)
+    }
+
+    /// Like [`Config::load`], but the values may be invalid, e.g. to repair them.
+    pub fn read(path: &Path) -> Result<Self, Error> {
         let raw = fs::read_to_string(path).map_err(|error| match error.kind() {
             io::ErrorKind::NotFound => Error::NotFound(path.to_owned()),
             _ => Error::Io(error),
@@ -105,7 +112,6 @@ impl Config {
         let mut config = parsed.unwrap_or_default();
         config.path = path.to_owned();
         config.fill();
-        config.validate()?;
         Ok(config)
     }
 
