@@ -85,8 +85,12 @@ fn legacy_batch<E>(
         let rel = rel.strip_suffix(PROPOSED).unwrap_or(rel).to_owned();
         // Also if it is left out below or gone: the old tool read it.
         sources.push(rel.clone());
-        let (Ok(base), Ok(content)) = (read(&rel), fs::read_to_string(&proposed)) else {
+        let Ok(base) = read(&rel) else {
             continue;
+        };
+        let content = match fs::read_to_string(&proposed) {
+            Err(error) if error.kind() == io::ErrorKind::InvalidData => continue,
+            result => result?,
         };
         let Some(file) = legacy_file(&rel, base, content) else {
             continue; // already in the vault

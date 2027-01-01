@@ -63,8 +63,7 @@ pub fn has(provider: &str) -> bool {
 fn entry(provider: &str) -> Result<Entry, Error> {
     let entry = Entry::new(SERVICE, provider)?;
     if entry.get_credential().is::<SsCredential>() {
-        // Without a keyring the caller's next step fails and says why.
-        let _ = unlock();
+        unlock()?; // dismissed: do not ask a second time
     }
     Ok(entry)
 }

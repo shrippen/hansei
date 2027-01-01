@@ -132,3 +132,13 @@ fn survives_a_cut_in_a_text() {
     let read = Journal::open(dir.path()).unwrap();
     assert_eq!(read.get(&next).unwrap().path, "b.md");
 }
+
+/// An entry without a time gets the present one, or it would count as cut off later.
+#[test]
+fn sets_a_missing_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let journal = Journal::open(dir.path()).unwrap();
+    let id = journal.add(entry("a.md", 0)).unwrap();
+    let read = Journal::open(dir.path()).unwrap();
+    assert!(read.get(&id).unwrap().time > Timestamp::UNIX_EPOCH);
+}

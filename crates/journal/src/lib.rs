@@ -82,10 +82,13 @@ impl Journal {
         })
     }
 
-    /// Records a write and returns the ID of its entry.
+    /// Records a write and returns the ID of its entry. Without a time it gets the present one.
     pub fn add(&self, mut entry: Entry) -> Result<String, Error> {
         let mut entries = self.entries();
         entry.id = new_id();
+        if entry.time == Timestamp::default() {
+            entry.time = Timestamp::now();
+        }
         let id = entry.id.clone();
         self.append(&Record::Write(entry.clone()))?;
         entries.push(entry);
