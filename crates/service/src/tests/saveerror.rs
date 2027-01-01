@@ -269,7 +269,8 @@ fn a_failing_write_is_taken_back() {
     let accepted = s.decide(&b.batch.id, NEXTCLOUD, &hunk, Decision::Accepted, "");
     assert!(accepted.is_err());
     assert_eq!(read(&s.path(NEXTCLOUD)), before);
-    assert!(s.journal(0).unwrap().iter().all(|entry| entry.undone));
+    let journal = s.journal(0).unwrap();
+    assert!(journal.len() == 1 && journal[0].undone, "{journal:?}");
 }
 
 /// The note is restored but the journal cannot say so: trying again finishes the undo.
