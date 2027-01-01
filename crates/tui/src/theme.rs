@@ -6,7 +6,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::Span;
 use serde_json::Value;
 
-const PALETTE: &str = include_str!("../../../tui/kante/palette.json");
+const PALETTE: &str = include_str!("../kante/palette.json");
 
 /// Writes text in a style.
 pub trait Paint {

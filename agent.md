@@ -8,7 +8,7 @@ the owner's machine has the rules through the global `CLAUDE.md` already and rea
 
 ## GUI (this project)
 
-- Hansei: the KDE app vendors `kde/qml/Kante` and the TUI `tui/kante/palette.json` via
+- Hansei: the KDE app vendors `kde/qml/Kante` and the TUI `crates/tui/kante/palette.json` via
   `scripts/sync-kante.sh`. System is the default style; Kante and Kante Light are opt-in.
   The landing page `docs/index.html` links `shrippen.css` and `shrippen.js`.
 

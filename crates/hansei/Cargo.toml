@@ -5,9 +5,14 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+# The demo for screenshots; never in a release.
+demo = ["dep:hansei-demo"]
+
 [dependencies]
 hansei-batch.workspace = true
 hansei-config.workspace = true
+hansei-demo = { workspace = true, optional = true }
 hansei-i18n.workspace = true
 hansei-rpc.workspace = true
 hansei-service.workspace = true

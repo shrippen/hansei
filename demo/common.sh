@@ -3,8 +3,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD="${ROOT}/build-demo"
 mkdir -p "${BUILD}"
 
-# Go: the demo command only exists with -tags demo.
-(cd "${ROOT}" && go build -tags demo -o "${BUILD}/hansei" ./cmd/hansei)
+# The demo command only exists with the feature "demo".
+cargo install --path "${ROOT}/crates/hansei" --features demo --root "${BUILD}" --locked --no-track --force --quiet
+HANSEI="${BUILD}/bin/hansei"
 
 # KDE app with the screenshot runner (HANSEI_DEMO=ON).
 if [ -z "${HANSEI_TUI_ONLY:-}" ]; then

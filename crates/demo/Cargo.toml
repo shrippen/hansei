@@ -1,0 +1,26 @@
+[package]
+name = "hansei-demo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+hansei-batch.workspace = true
+hansei-config.workspace = true
+hansei-diff.workspace = true
+hansei-llm.workspace = true
+hansei-rpc.workspace = true
+hansei-service.workspace = true
+hansei-stats.workspace = true
+hansei-tui.workspace = true
+jiff.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

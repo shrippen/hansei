@@ -1,8 +1,8 @@
-# Checks on every push: gofmt, vet, go test -race, rustfmt, clippy, cargo test (make check) and the
-# release gate (scripts/check-release.sh: builds the Go binary and the KDE app as they ship and
-# fails on demo leftovers).
+# Checks on every push: rustfmt, clippy, cargo test (make check) and the release gate
+# (scripts/check-release.sh: builds hansei and the KDE app as they ship and fails on demo
+# leftovers).
 #
-# Arch Linux container: current Go, Rust, Qt 6 and KF6 from the packages, as on the development machine.
+# Arch Linux container: current Rust, Qt 6 and KF6 from the packages, as on the development machine.
 #
 # Public mirror: Gitea pushes every branch and tag here on each commit.
 # This runs the checks and reports them back to the commit on Gitea as
@@ -53,11 +53,11 @@ jobs:
           GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
       - name: Tools
         run: |
-          pacman -Syu --noconfirm --needed base-devel git python-pipx nodejs go rust cmake ninja gettext \
+          pacman -Syu --noconfirm --needed base-devel git python-pipx nodejs rust cmake ninja gettext \
             extra-cmake-modules qt6-base qt6-declarative ki18n kcoreaddons knotifications krunner
       - uses: actions/checkout@v4
       # The workspace belongs to the runner user, not the container's root: without this, git
-      # refuses the repository and go build cannot stamp the VCS info (exit status 128).
+      # refuses the repository (exit status 128).
       - name: Trust the workspace
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       # What the packages of today build does not fit those of tomorrow: Arch moves on.
@@ -77,7 +77,7 @@ jobs:
         run: pipx run tools/structure-check.py
       - name: Format, lint, tests (make check)
         run: make check
-      - name: Release gate (Go binary and KDE app without demo)
+      - name: Release gate (hansei and KDE app without demo)
         run: scripts/check-release.sh ci
       # Hansei's own crates are built in every run: they would only make the cache large.
       - name: Keep only the dependencies

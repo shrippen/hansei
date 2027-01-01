@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
 # Release gate: builds what ships and fails if demo code or data got in.
 #   scripts/check-release.sh [version]
-# The demo exists only with `go build -tags demo` and `-DHANSEI_DEMO=ON`; releases use neither.
+# The demo exists only with the feature `demo` and `-DHANSEI_DEMO=ON`; releases use neither.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION="${1:-dev}"
 OUT="$(mktemp -d)"
 trap 'rm -rf "${OUT}"' EXIT
 
-go test ./...
-go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o "${OUT}/hansei" ./cmd/hansei
+cargo test --workspace --locked --quiet
+HANSEI_VERSION="${VERSION}" cargo install --path crates/hansei --root "${OUT}" --locked --no-track --quiet
 
-# Go: no demo command, no demo world, no scripted AI.
+# The program: no demo command, no demo world, no scripted AI.
 for marker in "hansei-demo" "Studio Weber" "studio-ki" "it_docs" "demo --lang"; do
-    if strings "${OUT}/hansei" | grep -q -- "${marker}"; then
-        echo "check-release: demo marker '${marker}' found in the Go binary" >&2
+    if strings "${OUT}/bin/hansei" | grep -q -- "${marker}"; then
+        echo "check-release: demo marker '${marker}' found in hansei" >&2
         exit 1
     fi
 done
-if "${OUT}/hansei" demo prepare >/dev/null 2>&1; then
+if "${OUT}/bin/hansei" demo prepare >/dev/null 2>&1; then
     echo "check-release: the release binary knows the demo command" >&2
     exit 1
 fi

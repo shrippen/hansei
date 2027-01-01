@@ -11,13 +11,13 @@ MODE="${2:-app}"
 source "$(dirname "$0")/common.sh"
 DIR="$(demo_dir "${LANG_}")"
 
-"${BUILD}/hansei" demo --lang "${LANG_}" --dir "${DIR}" prepare
+"${HANSEI}" demo --lang "${LANG_}" --dir "${DIR}" prepare
 if [ "${MODE}" = "tui" ]; then
-    exec "${BUILD}/hansei" demo --lang "${LANG_}" --dir "${DIR}" tui
+    exec "${HANSEI}" demo --lang "${LANG_}" --dir "${DIR}" tui
 fi
 
-"${BUILD}/hansei" demo --lang "${LANG_}" --dir "${DIR}" daemon &
+"${HANSEI}" demo --lang "${LANG_}" --dir "${DIR}" daemon &
 DAEMON=$!
 trap 'kill ${DAEMON} 2>/dev/null' EXIT
 sleep 1
-HANSEI_SOCKET="${DIR}/hansei.sock" HANSEI_BIN="${BUILD}/hansei" LANGUAGE="${LANG_}" "${BUILD}/kde/bin/hansei-kde"
+HANSEI_SOCKET="${DIR}/hansei.sock" HANSEI_BIN="${HANSEI}" LANGUAGE="${LANG_}" "${BUILD}/kde/bin/hansei-kde"

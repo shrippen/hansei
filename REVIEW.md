@@ -24,8 +24,8 @@ user sees:
   written, a decision applied to the wrong change, file or batch, a
   version or thread that loses feedback.
 - **Breaks a front end:** the KDE app, the TUI or a script out of step
-  with `core/service` (JSON-RPC 2.0), a daemon that hangs or crashes.
-- **Ships the demo:** demo code or data in a build without `-tags demo` or
+  with `crates/service` (JSON-RPC 2.0), a daemon that hangs or crashes.
+- **Ships the demo:** demo code or data in a build without the feature `demo` or
   `-DHANSEI_DEMO=ON`.
 - **Lies:** README, issues on Gitea, help texts or comments the code
   contradicts.
@@ -33,7 +33,7 @@ user sees:
 ## What to check in particular
 
 - Layers: the front ends (KDE app, TUI, scripts) go through
-  `core/service` only; each layer talks only to the one below it.
+  `crates/service` only; each layer talks only to the one below it.
 - Scope: every read goes through the vault's scope check; every write is
   an accepted change in an allowed folder and gets a journal entry.
 - Texts: German strings in `kde/po/de/hansei.po` (`kde/Messages.sh`).
@@ -44,9 +44,9 @@ user sees:
 
 ## Skip
 
-- `kde/qml/Kante/` and `tui/kante/palette.json` (vendored by
+- `kde/qml/Kante/` and `crates/tui/kante/palette.json` (vendored by
   `scripts/sync-kante.sh`; check only that they match Kante).
-- `go.sum`, images in `docs/`; style that `gofmt` and `go vet` enforce.
+- `Cargo.lock`, images in `docs/`; style that `cargo fmt` and clippy enforce.
 
 ## How to report
 

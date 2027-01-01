@@ -6,8 +6,8 @@ source "$(dirname "$0")/common.sh"
 LANG_="${DEMO_LANG:-de}"
 DIR="$(demo_dir "${LANG_}")"
 
-DEMO_THEME="${DEMO_THEME:-kante}" "${BUILD}/hansei" demo --lang "${LANG_}" --dir "${DIR}" prepare
-"${BUILD}/hansei" demo --lang "${LANG_}" --dir "${DIR}" daemon &
+DEMO_THEME="${DEMO_THEME:-kante}" "${HANSEI}" demo --lang "${LANG_}" --dir "${DIR}" prepare
+"${HANSEI}" demo --lang "${LANG_}" --dir "${DIR}" daemon &
 DAEMON=$!
 trap 'kill ${DAEMON} 2>/dev/null' EXIT
 sleep 1

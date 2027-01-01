@@ -1,4 +1,4 @@
-# The Rust port of Hansei (issue #56). One crate per building block of ARCHITECTURE.md, so
+# One crate per building block of ARCHITECTURE.md, so
 # the compiler checks the layers.
 [workspace]
 resolver = "3"
@@ -22,6 +22,7 @@ hansei-agent = { path = "crates/agent" }
 hansei-andon = { path = "crates/andon" }
 hansei-batch = { path = "crates/batch" }
 hansei-config = { path = "crates/config" }
+hansei-demo = { path = "crates/demo" }
 hansei-diff = { path = "crates/diff" }
 hansei-files = { path = "crates/files" }
 hansei-i18n = { path = "crates/i18n" }

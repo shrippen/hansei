@@ -1,4 +1,4 @@
-// Key, German, English. Generated once from core/i18n/i18n.go, "{}" replaces the Go verbs.
+// Key, German, English. "{}" stands for a value.
 pub(crate) const CATALOG: &[(&str, &str, &str)] = &[
     (
         "written",
