@@ -72,7 +72,10 @@ fn lines(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
 fn cells(text: &str, row: Range<usize>) -> Vec<Range<usize>> {
     let item = patterns::ROW_ITEM.find(&text[row.clone()]);
     let row = item.map_or(row.start, |item| row.start + item.end() - 1)..row.end;
-    let row = trim(text, row, |c| c.is_whitespace() || c == '>');
+    // The marks of a quote stand before the row; behind it a ">" belongs to the value.
+    let row = trim(text, row, char::is_whitespace);
+    let marks = text[row.clone()].trim_start_matches(|c: char| c.is_whitespace() || c == '>');
+    let row = row.end - marks.len()..row.end;
     let row = match text[row.clone()].strip_prefix('|') {
         Some(_) => row.start + 1..row.end,
         None => row,

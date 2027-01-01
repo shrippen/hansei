@@ -244,8 +244,8 @@ fn finds_secrets_in_a_column() {
                 | [[Gitea\\|Git]] | neu | `Elbfeuer-2026!` |\n\n| Kein | mehr | Kopf456 |";
     assert_eq!(found(text), ["geheim123", "Elbfeuer-2026!"]);
 
-    let bare = "> Dienst | Token\n> --- | ---\n> Gitea | geheim123\nEin Satz.";
-    assert_eq!(found(bare), ["geheim123"]);
+    let bare = "> Dienst | Token\n> --- | ---\n> Gitea | geheim123>\nEin Satz.";
+    assert_eq!(found(bare), ["geheim123>"]);
 
     let names = "| Dienst | Token-URL |\n|---|---|\n| Gitea | https://a.b/token |";
     assert!(find(names).is_empty(), "{:?}", found(names));
