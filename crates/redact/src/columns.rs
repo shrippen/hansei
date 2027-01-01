@@ -32,7 +32,7 @@ pub fn find(text: &str) -> Vec<Range<usize>> {
 
         match &mut place {
             Place::Before(Some(head)) if patterns::TABLE_RULE.is_match(content) => {
-                place = Place::Table(secret_columns(text, &cells(text, head.clone())));
+                place = Place::Table(secret_columns(text, &names(text, head.clone(), line)));
             }
             Place::Before(before) => *before = Some(line),
             // Another line of dashes is a row: `| - | - |`.
@@ -58,6 +58,20 @@ fn secret_columns(text: &str, names: &[Range<usize>]) -> Vec<usize> {
         .collect()
 }
 
+/// The cells of a head. In "- | Dienst | Passwort |" the "-" is a list item and no cell, if
+/// the rule below does not count it either.
+fn names(text: &str, head: Range<usize>, rule: Range<usize>) -> Vec<Range<usize>> {
+    let names = cells(text, head.clone());
+    let Some(item) = patterns::ROW_ITEM.find(&text[head.clone()]) else {
+        return names;
+    };
+    if names.len() == cells(text, rule).len() {
+        return names;
+    }
+    let border = head.start + item.end() - 1;
+    cells(text, border..head.end)
+}
+
 /// The lines of a text without their line ends.
 fn lines(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
     let mut start = 0;
@@ -70,8 +84,6 @@ fn lines(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
 
 /// The cells of a row without markup around them. `\|` is no border: `[[Gitea\|Git]]`.
 fn cells(text: &str, row: Range<usize>) -> Vec<Range<usize>> {
-    let item = patterns::ROW_ITEM.find(&text[row.clone()]);
-    let row = item.map_or(row.start, |item| row.start + item.end() - 1)..row.end;
     // The marks of a quote stand before the row; behind it a ">" belongs to the value.
     let row = trim(text, row, char::is_whitespace);
     let marks = text[row.clone()].trim_start_matches(|c: char| c.is_whitespace() || c == '>');
