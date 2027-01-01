@@ -236,6 +236,35 @@ fn finds_quoted_keys() {
     }
 }
 
+/// JSON in one line: a value must not take the next key with it, nor `null` hide the rest.
+#[test]
+fn tells_the_keys_of_a_line_apart() {
+    for (line, want) in [
+        (
+            r#"{"password": "geheim12\\", "token": "geheim999"}"#,
+            vec![r"geheim12\\", "geheim999"],
+        ),
+        (
+            r#"{"password": "geheim\\\", 12", "token": "geheim999"}"#,
+            vec![r#"geheim\\\", 12"#, "geheim999"],
+        ),
+        (r#"{"password": null, "user": "arian"}"#, vec![]),
+        (r#"{"password": null , "user": "arian"}"#, vec![]),
+        (r#"{"user": "arian", "password": null }"#, vec![]),
+        ("['password' => null, 'user' => 'arian']", vec![]),
+        (
+            r#"{"password": null, "token": "geheim999"}"#,
+            vec!["geheim999"],
+        ),
+        (
+            r#"Passwort: null, "Bock2026!""#,
+            vec![r#"null, "Bock2026!""#],
+        ),
+    ] {
+        assert_eq!(found(line), want, "{line}");
+    }
+}
+
 /// The head of a table names what its columns hold.
 #[test]
 fn finds_secrets_in_a_column() {
@@ -259,6 +288,24 @@ fn finds_secrets_in_a_column() {
     }
     let item = "- | Dienst | Passwort |\n  |---|---|\n  | Immich | geheim123 |";
     assert_eq!(found(item), ["geheim123"]);
+
+    let open = "- | Dienst | Passwort\n  |---|---|\n  | Immich | geheim123 |";
+    assert_eq!(found(open), ["geheim123"]);
+
+    // Before a row a dash may be a list item or a cell: both readings count.
+    for row in ["- | Gitea | geheim456 |", "- | Gitea | geheim456"] {
+        let text = format!("{item}\n{row}");
+        let hidden = mask(&text);
+        assert!(!hidden.contains("geheim"), "{hidden}");
+    }
+
+    // Without outer borders a dash may be the first cell, of a row or of the head.
+    for text in [
+        "Dienst | Nutzer | Passwort\n--- | --- | ---\n- | admin | geheim123",
+        "- | Passwort\n--- | ---\nImmich | geheim123",
+    ] {
+        assert!(found(text).contains(&"geheim123"), "{text}");
+    }
 
     for row in [
         "| Passwort | Token | geheim123 |",

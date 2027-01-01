@@ -46,6 +46,7 @@ patterns! {
     WEBHOOK = r"(?i)webhook";
     /// Values that refer to a secret: ${ENV}, {{name}} (only a name), <…>, [[note]], a
     /// placeholder, "siehe Vaultwarden …", "SSH-Key", or that say there is none: "nein", masks.
+    /// `null` counts alone or before the next quoted key: `null, "user": …`.
     /// A word counts only as a whole: "Januar2026!" is a password. So does a variable:
     /// "${DB_PASS:-geheim123}" and "env('DB_PASS', 'geheim123')" hold one.
     /// The markup before it is not part of the value (see `is_reference`).
@@ -62,7 +63,8 @@ patterns! {
           )(?:[:/] | [,;.?)*_]*(?:[SPACE\x20]|$))
         | (?:n/?a|none|keine?[mnrs]?|leere?[mnrs]?|noch|notwendig|ja/nein|yes/no|true/false|empty|true|false|ja|nein|yes|no|required|erforderlich|optional
             |x+(?:-x+)*|•+|\.\.\.|…|—|-+)[,;.:?)*_]*(?:[SPACE\x20]|$)
-        | (?:null[,;}\])]*)?$
+        | null[\x20]*,[\x20]*(?:"[^"]*"|'[^']*')[\x20]*(?::|=>)
+        | (?:null[\x20,;}\])]*)?$
     )"#;
     /// A placeholder of the `Redactor`.
     PLACEHOLDER = r"⟦GEHEIM_[0-9]+⟧";
