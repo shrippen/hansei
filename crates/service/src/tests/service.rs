@@ -336,3 +336,15 @@ fn title_is_cut_clean() {
     let long = format!("{} {}", "a".repeat(47), "b".repeat(9));
     assert_eq!(task(&s, &long).title, format!("{}…", "a".repeat(47)));
 }
+
+/// A finished batch is finished again after a revision that panicked.
+#[test]
+fn panic_leaves_a_finished_batch_done() {
+    let s = open();
+    let id = task(&s, "Secrets").id;
+    wait(&s, &id);
+    assert!(accept(&s, &id, NEXTCLOUD).done);
+    s.brain.swap(|_, _, _| panic!("kaputt"));
+    s.feedback(comment(&id, "Borg")).unwrap();
+    assert_eq!(wait(&s, &id).batch.status, Status::Done);
+}

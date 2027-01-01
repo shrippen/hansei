@@ -4,7 +4,7 @@ use std::fs::{self, File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
-use std::thread::{self, JoinHandle};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use hansei_batch::{Status, Store};
@@ -67,8 +67,8 @@ impl Default for Options {
 #[derive(Clone)]
 pub struct Service(pub(crate) Arc<Core>);
 
-/// Locks are taken in this order: `report` or `providers`, then `store`, then `runs`, then the
-/// others. Who holds one never takes one before it.
+/// Locks are taken in this order: `report` or `threads`, then `store`, then `providers`, then
+/// `runs`, then the others. Who holds one never takes one before it.
 pub(crate) struct Core {
     /// Swapped as a whole when the settings change; a run keeps the one it began with.
     config: RwLock<Arc<Config>>,
@@ -84,7 +84,7 @@ pub(crate) struct Core {
     pub providers: Mutex<HashMap<String, Arc<dyn Provider>>>,
     pub hub: Mutex<Hub>,
     pub runs: Mutex<Runs>,
-    threads: Mutex<Vec<JoinHandle<()>>>,
+    pub threads: Mutex<Vec<JoinHandle<()>>>,
     pub report: Mutex<Option<Arc<Report>>>,
     pub docs: Mutex<Docs>,
     pub sender: Sender,
@@ -157,13 +157,6 @@ impl Service {
 
     pub(crate) fn is_closed(&self) -> bool {
         self.0.is_closed.load(Ordering::SeqCst)
-    }
-
-    /// Runs `work` in the background; closing waits for it.
-    pub(crate) fn spawn(&self, work: impl FnOnce() + Send + 'static) {
-        let mut threads = locked(&self.0.threads);
-        threads.retain(|thread| !thread.is_finished());
-        threads.push(thread::spawn(work));
     }
 
     /// The language of texts the core produces.

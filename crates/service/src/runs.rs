@@ -1,6 +1,7 @@
 //! The AI runs in the background.
 
 use std::collections::HashMap;
+use std::fmt::Display;
 use std::thread;
 
 use hansei_agent::{Env, Outcome};
@@ -9,6 +10,7 @@ use hansei_llm::{Cancel, Provider};
 
 use crate::costs::LiveCost;
 use crate::service::locked;
+use crate::write::is_finished;
 use crate::{Error, Event, EventKind, Result, Service};
 
 const PROGRESS_MAX: usize = 140;
@@ -51,7 +53,7 @@ struct Ending {
 impl Drop for Ending {
     fn drop(&mut self) {
         if thread::panicking() {
-            self.service.end_panicked(&self.id);
+            self.service.end_broken(&self.id, &PANIC);
         }
         locked(&self.service.0.runs).running.remove(&self.id);
         self.service.publish(&Event::batch(&self.id));
@@ -70,21 +72,36 @@ impl Service {
         id: &str,
         work: impl FnOnce(&Service, &Cancel) + Send + 'static,
     ) -> Result<()> {
-        // Held until the thread is known, so closing sees both or neither.
-        let mut runs = locked(&self.0.runs);
-        self.refuse_if_closed()?;
+        // Held until the thread is in it, so closing waits for it. Not `runs`: `Ending` takes
+        // that lock if the system has no thread left.
+        let mut threads = locked(&self.0.threads);
         let cancel = Cancel::default();
-        let run = Running {
-            cancel: cancel.clone(),
-            reason: None,
-        };
-        runs.running.insert(id.to_owned(), run);
+        {
+            let mut runs = locked(&self.0.runs);
+            self.refuse_if_closed()?; // closing cancels what is in `runs` by now
+            let run = Running {
+                cancel: cancel.clone(),
+                reason: None,
+            };
+            runs.running.insert(id.to_owned(), run);
+        }
         let ending = Ending {
             service: self.clone(),
             id: id.to_owned(),
         };
-        self.spawn(move || work(&ending.service, &cancel));
-        Ok(())
+        let started = thread::Builder::new().spawn(move || work(&ending.service, &cancel));
+        match started {
+            Ok(thread) => {
+                threads.retain(|thread| !thread.is_finished());
+                threads.push(thread);
+                Ok(())
+            }
+            Err(error) => {
+                drop(threads);
+                self.end_broken(id, &error);
+                Err(error.into())
+            }
+        }
     }
 
     pub(crate) fn refuse_if_closed(&self) -> Result<()> {
@@ -94,18 +111,20 @@ impl Service {
         Ok(())
     }
 
-    /// A batch whose run panicked says so; it must not look at work forever.
-    fn end_panicked(&self, id: &str) {
+    /// A batch whose run broke off says so; it must not look at work forever.
+    fn end_broken(&self, id: &str, why: &dyn Display) {
         locked(&self.0.runs).live.remove(id);
         let mut store = self.store();
         let Ok(batch) = store.get_mut(id) else {
             return;
         };
+        batch.revising = false;
         if batch.status == Status::Working {
             batch.status = Status::Failed;
+        } else if is_finished(batch) {
+            batch.status = Status::Done;
         }
-        batch.error = self.text("failed", &[&PANIC]);
-        batch.revising = false;
+        batch.error = self.text("failed", &[why]);
         batch.progress.clear();
         self.raise(self.save(&mut store, id));
     }
