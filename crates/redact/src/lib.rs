@@ -82,16 +82,11 @@ pub fn find(text: &str) -> Vec<Match> {
             add(range, Kind::UrlCreds);
         }
     }
-    for found in patterns::KEY_VALUE.captures_iter(text) {
-        if let Some(range) = key_value(text, &found) {
-            add(range, Kind::KeyValue);
-        }
+    for range in key_values(text) {
+        add(range, Kind::KeyValue);
     }
-    for range in values(&patterns::TABLE, text, 1) {
-        let value = text[range.clone()].trim();
-        if is_secret(value) && !value.contains(' ') {
-            add(range, Kind::Table);
-        }
+    for range in cells(text) {
+        add(range, Kind::Table);
     }
     merge(out)
 }
@@ -105,6 +100,43 @@ fn values<'t>(
     pattern
         .captures_iter(text)
         .filter_map(move |found| found.get(group).map(|m| m.range()))
+}
+
+/// The secret values of all "key: value" lines. Behind a value that is none another key may
+/// follow: `Passwort: none, Token: geheim123`.
+fn key_values(text: &str) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(found) = patterns::KEY_VALUE.captures_at(text, at) {
+        let Some(rest) = found.get(2) else {
+            break;
+        };
+        let value = key_value(text, &found);
+        at = if value.is_some() {
+            rest.end()
+        } else {
+            rest.start()
+        };
+        out.extend(value);
+    }
+    out
+}
+
+/// The secret cells right of a key. The border behind a cell may be the one before the next key.
+fn cells(text: &str) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(found) = patterns::TABLE.captures_at(text, at) {
+        let (Some(row), Some(cell)) = (found.get(0), found.get(1)) else {
+            break;
+        };
+        at = row.end() - 1;
+        let value = cell.as_str().trim();
+        if is_secret(value) && !value.contains(' ') {
+            out.push(cell.range());
+        }
+    }
+    out
 }
 
 /// The value of a "key: value" line, unless the key only names a setting, e.g. `token_url`.

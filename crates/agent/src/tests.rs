@@ -259,6 +259,39 @@ fn a_prompt_names_notes_as_they_are() {
     assert!(seen.contains(change), "{seen}");
 }
 
+/// Your decisions quote single lines: hidden as part of the note, with its placeholders.
+#[test]
+fn decisions_hide_secrets() {
+    let key =
+        |body: &str| format!("-----BEGIN PRIVATE KEY-----\n{body}\n-----END PRIVATE KEY-----\n");
+    let note =
+        |body: &str, token: &str| format!("Passwort: erstes11\n\n{}\nToken: {token}\n", key(body));
+    let (test, vault) = open(|_| {});
+    let (script, seen) = listening();
+    let mut file = File::new("IT/Key.md", &note("MIIEone", "zweites22"), false);
+    file.add_version(Version {
+        content: note("MIIEnew", "drittes33"),
+        ..Version::default()
+    });
+    for hunk in &file.diff().hunks {
+        file.decide(&hunk.id, hansei_batch::Decision::Accepted);
+    }
+    let batch = Batch {
+        files: vec![file],
+        ..Batch::default()
+    };
+    with_env(&test, &vault, &script, |env| {
+        revise(env, &batch, &Message::default())
+    });
+    let seen = seen.lock().unwrap();
+    assert!(!seen.contains("MIIE"), "{seen}");
+    // 1 to 3 are in the proposal: the password, the new key and the new token.
+    assert!(
+        seen.contains("\"Token: ⟦GEHEIM_5⟧\" → \"Token: ⟦GEHEIM_3⟧\""),
+        "{seen}"
+    );
+}
+
 /// A field that is null counts as missing, also inside of a change.
 #[test]
 fn null_is_missing() {

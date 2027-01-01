@@ -91,6 +91,58 @@ fn restores_a_line_hidden_twice() {
     assert_eq!(redactor.restore(&lines.join("\n")), text);
 }
 
+/// A password may begin like a word that refers to one.
+#[test]
+fn tells_secrets_from_references() {
+    for value in [
+        "Januar2026!",
+        "notgeheim1",
+        "ssh4ever!",
+        "env1ronment",
+        "Seeadler7",
+        "xylophon9",
+        "-abc123",
+        "*abc123",
+        "$geheim1!",
+        "none!1234",
+        "no-way-jose",
+    ] {
+        assert_eq!(found(&format!("Passwort: {value}")), [value]);
+        assert_eq!(found(&format!("| Passwort | {value} |")), [value]);
+    }
+    for value in [
+        "siehe Vaultwarden",
+        "**siehe Vaultwarden**",
+        "Vaultwarden/Netz",
+        "Vaultwarden-Eintrag",
+        "SSH-Key",
+        "env:DB_PASS",
+        "$DB_PASS",
+        "none",
+        "keins, nur lokal",
+        "nein.",
+        "xxxx-xxxx",
+        "-----",
+        "n/a (SSO)",
+        "true",
+    ] {
+        let line = format!("Passwort: {value}");
+        assert!(find(&line).is_empty(), "{line:?}: {:?}", found(&line));
+    }
+}
+
+/// What is no secret must not hide the one behind it.
+#[test]
+fn finds_the_second_secret() {
+    assert_eq!(found("Passwort: none, Token: geheim123"), ["geheim123"]);
+    assert_eq!(
+        found("token_url: https://a.b, password: geheim123"),
+        ["geheim123"]
+    );
+    let table = "| Notiz | altes Passwort |\n| Passwort | Elbfeuer-2026! |";
+    assert_eq!(found(table), ["Elbfeuer-2026!"]);
+}
+
 /// A word border is ASCII: an umlaut right before a token must not hide it.
 #[test]
 fn finds_a_token_after_an_umlaut() {
@@ -189,7 +241,8 @@ fn template_placeholders() {
     }
 }
 
-/// The same finds as the Go version on many generated notes (`testdata/golden.json`).
+/// The finds in many generated notes (`testdata/golden.json`).
+/// They come from the Go version, plus values that only begin like a reference (`x1234`).
 #[test]
 fn golden() {
     type Found = (usize, usize, String);

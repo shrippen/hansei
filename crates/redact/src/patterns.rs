@@ -36,8 +36,19 @@ patterns! {
     /// Keys that name a setting about a secret, not the secret (…_URL, …_METHOD, …_FILE).
     SETTING_KEY = r"(?i)(?:ur[il]|endpoint|method|type|path|file|dir|name|user|username|mode|length|lifetime|expiry|expires|timeout|header|enabled?|algorithm|provider|scope)$";
     WEBHOOK = r"(?i)webhook";
-    /// Values that refer to a secret: ${ENV}, {{name}} (only a name), <…>, "siehe Vaultwarden …", masks.
-    REFERENCE = r"(?i)^(?:\{\{[\p{L}_ .:\-]*\}\}$|\$\{[^}]*\}?|\$[A-Z_]+|<[^>]*>?|\[\[.*|siehe|see|vaultwarden|bitwarden|keepass|keychain|kwallet|env|n/?a|none|keins?|leer|empty|x+|\*+|•+|\.\.\.|…|⟦.*|true|false|ja|nein|yes|no|required|erforderlich|optional|ssh|oauth2?|oidc|sso|totp|2fa|mfa|hash(ed)?|bcrypt|argon2|—|-+)";
+    /// Values that refer to a secret: ${ENV}, {{name}} (only a name), <…>, [[note]], a
+    /// placeholder, "siehe Vaultwarden …", "SSH-Key", or that say there is none: "nein", masks.
+    /// A word counts only as a whole: "Januar2026!" is a password.
+    REFERENCE = r"(?ix)^[*_]*(?:
+        \{\{[\p{L}_\x20.:\-]*\}\}$ | \$\{[^}]*\}? | <[^>]*>? | \[\[.* | ⟦.*
+        | (?:\$[A-Z_][A-Z0-9_]*
+            | (?:siehe|see|vaultwarden|bitwarden|keepass(?:xc)?|keychain|kwallet|env|ssh|oauth2?|oidc|sso
+                |totp|2fa|mfa|hash(?:ed)?|bcrypt|argon2(?:id?)?)(?:-\p{L}+)*
+          )(?:[:/] | [,;.)*_]*(?:[SPACE\x20]|$))
+        | (?:n/?a|none|keins?|leer|empty|true|false|ja|nein|yes|no|required|erforderlich|optional
+            |x+(?:-x+)*|•+|\.\.\.|…|—|-+)[,;.:)*_]*(?:[SPACE\x20]|$)
+        | $
+    )";
     /// A placeholder of the `Redactor`.
     PLACEHOLDER = r"⟦GEHEIM_[0-9]+⟧";
 }
