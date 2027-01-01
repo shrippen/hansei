@@ -33,14 +33,12 @@ pub fn find(text: &str) -> Vec<Range<usize>> {
 
         match &mut place {
             Place::Before(Some(head)) if patterns::TABLE_RULE.is_match(content) => {
-                place = Place::Table(secret_columns(text, &names(text, head.clone(), line)));
+                place = Place::Table(secret_columns(text, head.clone()));
             }
             Place::Before(before) => *before = Some(line),
             // Another line of dashes is a row: `| - | - |`.
             Place::Table(secret) => {
-                let (row, without_item) = readings(text, line);
-                // Hiding a word too much is better than showing a password.
-                for row in iter::once(row).chain(without_item) {
+                for row in readings(text, line) {
                     let held = secret.iter().filter_map(|&column| row.get(column));
                     out.extend(
                         held.filter(|cell| is_cell_secret(&text[(*cell).clone()]))
@@ -53,32 +51,23 @@ pub fn find(text: &str) -> Vec<Range<usize>> {
     out
 }
 
-fn secret_columns(text: &str, names: &[Range<usize>]) -> Vec<usize> {
+/// The columns whose name in the head is that of a secret.
+fn secret_columns(text: &str, head: Range<usize>) -> Vec<usize> {
     let holds_secret = |name: &str| patterns::TABLE_KEY.is_match(name) && !names_setting(name);
-    let columns = names.iter().enumerate();
+    let columns = readings(text, head).flat_map(|names| names.into_iter().enumerate());
     columns
-        .filter(|(_, name)| holds_secret(&text[(*name).clone()]))
+        .filter(|(_, name)| holds_secret(&text[name.clone()]))
         .map(|(column, _)| column)
         .collect()
 }
 
-/// The cells of a head. A dash before it is a list item and no cell, if the rule below does
-/// not count it either.
-fn names(text: &str, head: Range<usize>, rule: Range<usize>) -> Vec<Range<usize>> {
-    let width = cells(text, rule).len();
-    let (names, without_item) = readings(text, head);
-    match without_item {
-        Some(inner) if names.len() != width => inner,
-        _ => names,
-    }
-}
-
-/// The cells of a row, and those without the first one if that may be a list item, as in
-/// "- | Dienst | Passwort |".
-fn readings(text: &str, row: Range<usize>) -> (Vec<Range<usize>>, Option<Vec<Range<usize>>>) {
+/// The cells of a row. A dash before it may be the first cell or a list item, as in
+/// "- | Dienst | Passwort |"; then a second reading leaves it out. Both count: hiding a word
+/// too much is better than showing a password.
+fn readings(text: &str, row: Range<usize>) -> impl Iterator<Item = Vec<Range<usize>>> {
     let item = patterns::ROW_ITEM.find(&text[row.clone()]);
-    let inner = item.map(|item| cells(text, row.start + item.end() - 1..row.end));
-    (cells(text, row), inner)
+    let without_item = item.map(|item| cells(text, row.start + item.end() - 1..row.end));
+    iter::once(cells(text, row)).chain(without_item)
 }
 
 /// The lines of a text without their line ends.

@@ -63,7 +63,7 @@ patterns! {
           )(?:[:/] | [,;.?)*_]*(?:[SPACE\x20]|$))
         | (?:n/?a|none|keine?[mnrs]?|leere?[mnrs]?|noch|notwendig|ja/nein|yes/no|true/false|empty|true|false|ja|nein|yes|no|required|erforderlich|optional
             |x+(?:-x+)*|•+|\.\.\.|…|—|-+)[,;.:?)*_]*(?:[SPACE\x20]|$)
-        | null,[\x20]*(?:"[^"]*"|'[^']*')[\x20]*(?::|=>)
+        | null[\x20]*,[\x20]*(?:"[^"]*"|'[^']*')[\x20]*(?::|=>)
         | (?:null[\x20,;}\])]*)?$
     )"#;
     /// A placeholder of the `Redactor`.
