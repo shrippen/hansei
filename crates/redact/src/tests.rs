@@ -1,0 +1,151 @@
+use super::*;
+
+fn found(text: &str) -> Vec<&str> {
+    find(text)
+        .into_iter()
+        .map(|m| &text[m.start..m.end])
+        .collect()
+}
+
+#[test]
+fn finds_key_values() {
+    for (line, want) in [
+        ("- Passwort: geheim123", true),
+        ("APP_KEY=base64:abcdefghijkl", true),
+        ("| Admin-Passwort | Elbfeuer-2026! |", true),
+        ("| Passwort | siehe Vaultwarden |", false),
+        ("| Passwort | Wird beim Setup gesetzt |", false),
+        ("**Passwort:** Elbfeuer-2026!", true),
+        ("- Passwort: siehe Vaultwarden: Nextcloud", false),
+        ("- APP_KEY=${APP_KEY}", false),
+        ("Token: <aus Gitea>", false),
+        ("password: ****", false),
+        ("db_password: \"hunter2hunter2\"", true),
+        ("Kein Geheimnis hier, nur Text über Passwörter.", false),
+    ] {
+        assert_eq!(!find(line).is_empty(), want, "{line:?}: {:?}", found(line));
+    }
+}
+
+#[test]
+fn finds_formats() {
+    let text = "key sk-ant-api03-abcdefghijklmnopqrstuvwx and https://admin:s3cretpw@nas.local/share\n\
+                -----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----";
+    let values = found(text);
+    assert_eq!(values.len(), 3, "{values:?}");
+    assert_eq!(values[1], "s3cretpw");
+}
+
+/// A word border is ASCII: an umlaut right before a token must not hide it.
+#[test]
+fn finds_a_token_after_an_umlaut() {
+    assert_eq!(
+        found("Schlüsselüsk-ant-api03-abcdefghijklmnopqrstuvwx"),
+        ["sk-ant-api03-abcdefghijklmnopqrstuvwx"]
+    );
+}
+
+#[test]
+fn masks() {
+    assert_eq!(mask("- Passwort: geheim123"), "- Passwort: •••••••••");
+    assert_eq!(mask("Passwort: größe-€1"), "Passwort: ••••••••");
+}
+
+#[test]
+fn redacts_and_restores() {
+    let redactor = Redactor::new();
+    let text = "Passwort: geheim123\nnochmal Passwort: geheim123\nToken: abcdefgh99";
+    let redacted = redactor.redact(text);
+    assert!(
+        !redacted.contains("geheim123") && !redacted.contains("abcdefgh99"),
+        "leaked: {redacted}"
+    );
+    assert_eq!(redactor.count(), 2);
+    assert_eq!(redacted.matches("⟦GEHEIM_1⟧").count(), 2, "{redacted}");
+    assert_eq!(redactor.restore(&redacted), text);
+    assert!(redactor.has_unknown("x ⟦GEHEIM_9⟧"));
+    assert!(!redactor.has_unknown("x ⟦GEHEIM_1⟧"));
+}
+
+#[test]
+fn takes_the_value_to_the_end_of_the_line() {
+    let masked = mask("MAIL_SMTP_PWD=abcd einn nzyk mkcv ozx");
+    assert!(
+        !masked.contains("einn") && !masked.contains("ozx"),
+        "{masked}"
+    );
+    let masked = mask("EMAIL_HOST_PASSWORD = 'hunter2hunter2'    # password");
+    assert!(
+        masked.ends_with("# password") && !masked.contains("hunter2"),
+        "{masked}"
+    );
+}
+
+#[test]
+fn an_empty_value_does_not_take_the_next_line() {
+    let text = "DB_PASSWD=\nport: 5432\nNEXTAUTH_SECRET_VALUE=\nDB_USER=kaizoku";
+    assert!(find(text).is_empty(), "{:?}", found(text));
+}
+
+#[test]
+fn url_credentials() {
+    assert!(find("DATABASE_URL: postgresql://${DB_USER}:${DB_PASSWORD}@db:5432/x").is_empty());
+    assert_eq!(
+        found("DATABASE_URL: mysql://umami:s3cretpass@db/umami"),
+        ["s3cretpass"]
+    );
+}
+
+#[test]
+fn setting_keys_are_no_secrets() {
+    for line in [
+        "token_endpoint_auth_method: client_secret_post",
+        "OIDC_TOKEN_URI=https://auth.example.test/application/o/token/",
+        "token_url = https://auth.example.test/token",
+        "PASSWORD_FILE=/run/secrets/db_password",
+        "SECRET_KEY_LENGTH=64",
+    ] {
+        assert!(find(line).is_empty(), "{line:?}: {:?}", found(line));
+    }
+    assert_eq!(
+        find("DISCORD_WEBHOOK_URL=https://discord.example.test/api/webhooks/123/abcdef").len(),
+        1
+    );
+}
+
+/// A template's placeholder is no secret; the AI has to see it to replace it.
+#[test]
+fn template_placeholders() {
+    for text in [
+        "Token: {{token}}",
+        "| Passwort | {{passwort}} |",
+        "Token: {{ date:YYYY-MM }}",
+    ] {
+        assert!(find(text).is_empty(), "{text}: {:?}", found(text));
+    }
+    for text in [
+        "Token: {{a}}geheim123",
+        "password: {{ db_pass|default('hunter22') }}",
+        "token: {{ 'hunter22' }}",
+        "token: {{hunter22}}",
+        "postgres://u:{{x|d('hunter22')}}@h/db",
+    ] {
+        assert!(!find(text).is_empty(), "{text}: the secret is missed");
+    }
+}
+
+/// The same finds as the Go version on many generated notes (`testdata/golden.json`).
+#[test]
+fn golden() {
+    type Found = (usize, usize, String);
+    let cases: Vec<(String, Vec<Found>)> =
+        serde_json::from_str(include_str!("../testdata/golden.json")).unwrap();
+    assert!(cases.len() > 100);
+    for (text, want) in cases {
+        let got: Vec<_> = find(&text)
+            .into_iter()
+            .map(|m| (m.start, m.end, m.kind.as_str().to_owned()))
+            .collect();
+        assert_eq!(got, want, "{text:?}");
+    }
+}

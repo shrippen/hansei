@@ -1,0 +1,266 @@
+// Key, German, English. Generated once from core/i18n/i18n.go, "{}" replaces the Go verbs.
+pub(crate) const CATALOG: &[(&str, &str, &str)] = &[
+    (
+        "written",
+        "{} in den Tresor geschrieben",
+        "{} written to the vault",
+    ),
+    (
+        "skipped",
+        "{}: alles abgelehnt, nichts geschrieben",
+        "{}: everything rejected, nothing written",
+    ),
+    ("undone", "{} zurückgesetzt", "{} reverted"),
+    ("batchDone", "Batch abgeschlossen: {}", "Batch finished: {}"),
+    (
+        "stale",
+        "{} wurde seit dem Vorschlag geändert und die Änderung passt nicht mehr. Neu vorschlagen lassen.",
+        "{} changed since the proposal and the change no longer fits. Ask for a new proposal.",
+    ),
+    (
+        "barred",
+        "Aus diesem Batch geht nichts mehr an einen externen Anbieter: {} ist gesperrt, nur für lokale Modelle frei oder nicht da. Dafür einen neuen Auftrag starten.",
+        "Nothing of this batch goes to an external provider any more: {} is blocked, for local models only or not there. Start a new task for it.",
+    ),
+    (
+        "barredUnknown",
+        "Aus diesem Batch geht nichts mehr an einen externen Anbieter: Welche Notizen die KI dafür gelesen hat, ist nicht bekannt. Dafür einen neuen Auftrag starten.",
+        "Nothing of this batch goes to an external provider any more: which notes the AI read for it is unknown. Start a new task for it.",
+    ),
+    (
+        "staleClosed",
+        "{} wurde seit dem Vorschlag geändert und die Änderung passt nicht mehr. Dafür einen neuen Auftrag starten.",
+        "{} changed since the proposal and the change no longer fits. Start a new task for it.",
+    ),
+    (
+        "changedSince",
+        "{} wurde nach dem Schreiben geändert, Rückgängig würde das überschreiben.",
+        "{} changed after it was written; undo would overwrite that.",
+    ),
+    (
+        "interrupted",
+        "Unterbrochen (Hansei wurde beendet).",
+        "Interrupted (Hansei was closed).",
+    ),
+    ("failed", "KI-Lauf fehlgeschlagen: {}", "AI run failed: {}"),
+    (
+        "saveFailed",
+        "Der letzte Stand von „{}“ wurde nicht gespeichert und geht bei einem Neustart verloren: {}",
+        "The latest state of “{}” was not saved and will be lost on a restart: {}",
+    ),
+    (
+        "historyFailed",
+        "Verlauf nicht gespeichert: {}",
+        "History not saved: {}",
+    ),
+    (
+        "noProposal",
+        "Die KI hat keine Änderung vorgeschlagen.",
+        "The AI proposed no changes.",
+    ),
+    (
+        "regenerate",
+        "Bitte diese Änderung neu vorschlagen.",
+        "Please propose this change again.",
+    ),
+    (
+        "ruleTask",
+        "Nimm diese Konvention knapp als eine Zeile in {} auf, im passenden Abschnitt: {}",
+        "Add this convention as one short line to {}, in the fitting section: {}",
+    ),
+    ("ruleTitle", "Regel aus Feedback", "Rule from feedback"),
+    (
+        "repeated",
+        "Du hast {}-mal Ähnliches angemerkt: „{}“. Als Regel aufnehmen?",
+        "You gave similar feedback {} times: “{}”. Make it a rule?",
+    ),
+    (
+        "findingTask",
+        "Behebe diese Befunde der Prüfregel „{}“ in den genannten Notizen:\n{}",
+        "Fix these findings of the check “{}” in the listed notes:\n{}",
+    ),
+    ("codenameTitle", "Codenamen ersetzen", "Replace code names"),
+    (
+        "codenameSummary",
+        "Alte Codenamen durch die aktuellen Namen ersetzt.",
+        "Replaced old code names with the current names.",
+    ),
+    (
+        "codenameReason",
+        "{} heißt jetzt {}.",
+        "{} is now called {}.",
+    ),
+    (
+        "importSummary",
+        "Aus review-queue/ übernommen.",
+        "Imported from review-queue/.",
+    ),
+    ("revisedReply", "Überarbeitet.", "Revised."),
+    (
+        "localOnly",
+        "{} darf nur an lokale Modelle gehen.",
+        "{} may only be sent to local models.",
+    ),
+    (
+        "busy",
+        "Die KI arbeitet noch an diesem Batch.",
+        "The AI is still working on this batch.",
+    ),
+    (
+        "notOpen",
+        "Die Datei ist schon abgeschlossen.",
+        "The file is already finished.",
+    ),
+    (
+        "noRulebook",
+        "Für diesen Ordner ist kein bearbeitbares Regelwerk eingetragen.",
+        "No editable rulebook is set for this folder.",
+    ),
+    ("noNewVersion", "Keine neue Version.", "No new version."),
+    ("unchangedFile", "{} unverändert", "{} unchanged"),
+    (
+        "newVersion",
+        "v{} · {}: {} Änderungen",
+        "v{} · {}: {} changes",
+    ),
+    ("rule.secret", "Klartext-Secrets", "Plain-text secrets"),
+    ("rule.codename", "Alte Codenamen", "Old code names"),
+    (
+        "rule.frontmatter",
+        "Pflicht-Frontmatter fehlt",
+        "Required frontmatter missing",
+    ),
+    ("rule.review", "Prüfdatum zu alt", "Review date too old"),
+    ("rule.dead-link", "Tote Wikilinks", "Dead wikilinks"),
+    (
+        "rule.compose",
+        "Compose-Kopie im Text",
+        "Compose copy in the text",
+    ),
+    ("reason.wrong-fact", "Fakt falsch", "Wrong fact"),
+    ("reason.unneeded", "Unnötig", "Not needed"),
+    ("reason.too-long", "Zu ausführlich", "Too long"),
+    (
+        "reason.rulebook",
+        "Passt nicht zum Regelwerk",
+        "Against the rulebook",
+    ),
+    ("reason.style", "Stil", "Style"),
+    ("reason.later", "Später", "Later"),
+    ("reason.question", "Rückfrage", "Question"),
+    (
+        "monthLimit",
+        "Monatsgrenze erreicht: Die KI hat in diesem Monat {} von {} {} gekostet. Die Grenze steht in den Einstellungen.",
+        "Monthly limit reached: the AI has cost {} of {} {} this month. The limit is in the settings.",
+    ),
+    (
+        "rule.docs.missing",
+        "Dienst ohne Notiz",
+        "Service without a note",
+    ),
+    (
+        "rule.docs.orphan",
+        "Notiz ohne Compose-Datei",
+        "Note without a compose file",
+    ),
+    (
+        "rule.docs.deprecated_live",
+        "Als veraltet markiert, läuft noch",
+        "Marked deprecated, still there",
+    ),
+    (
+        "rule.docs.drift",
+        "Notiz weicht von Compose ab",
+        "Note differs from compose",
+    ),
+    (
+        "rule.docs.not_deployed",
+        "Stack im Repo läuft nicht",
+        "Stack in the repo does not run",
+    ),
+    (
+        "rule.docs.deployed_unknown",
+        "Stack läuft ohne Repo",
+        "Stack runs without a repo",
+    ),
+    (
+        "andonNoKey",
+        "andon: kein Schlüssel gespeichert (hansei key set andon)",
+        "andon: no key stored (hansei key set andon)",
+    ),
+    (
+        "andonBadKey",
+        "andon lehnt den Schlüssel ab (hansei key set andon)",
+        "andon rejects the key (hansei key set andon)",
+    ),
+    (
+        "andonDown",
+        "andon nicht gelesen, es gilt der letzte Stand: {}",
+        "andon not read, the last state holds: {}",
+    ),
+    (
+        "andonBadHook",
+        "andon kennt die Webhook-Adresse nicht (hansei key set andon-webhook)",
+        "andon does not know the webhook address (hansei key set andon-webhook)",
+    ),
+    (
+        "andonHookForm",
+        "Die Webhook-Adresse beginnt mit http:// oder https://.",
+        "The webhook address starts with http:// or https://.",
+    ),
+    (
+        "andonNotSent",
+        "Stand nicht an andon gesendet, neuer Versuch bei der nächsten Änderung: {}",
+        "State not sent to andon, next try with the next change: {}",
+    ),
+    (
+        "localOnlyFindings",
+        "Diese Notizen liegen in Ordnern, die nur lokal bearbeitet werden dürfen. Wähle einen lokalen Anbieter.",
+        "These notes lie in folders for local models only. Choose a local provider.",
+    ),
+    (
+        "andonNoTask",
+        "Das lässt sich nicht in einer Notiz beheben, nur am Server oder im Compose-Repo.",
+        "No note can fix this, only the server or the compose repository.",
+    ),
+    (
+        "andonTask.docs.missing",
+        "andon findet zu diesen Stacks keine Notiz. Je Stack:\n1. Suche die Notiz, die den Dienst schon beschreibt, auch unter anderem Namen. Trage dort im Frontmatter unter `Compose` den Link zur Compose-Datei ein.\n2. Gibt es keine, schlage eine neue Notiz vor, im Ordner der anderen Dienste desselben Hosts und nach dem Muster unten. Fülle nur aus, was die Zeile des Stacks belegt: `Compose`, Gerät, Images, Ports.\nWas die Zeile nicht belegt, vor allem Fallen, Backup und Restore, bleibt leer. Frage danach mit ask_user, je neuer Notiz eine Frage; rate nicht. Je Zeile: Host/Stack | Compose-Datei | Dienste.",
+        "Andon finds no note for these stacks. For each stack:\n1. Find the note that already describes the service, also under another name. Add the link to the compose file to its frontmatter under `Compose`.\n2. If there is none, propose a new note, in the folder of the other services of the same host and after the pattern below. Fill in only what the line of the stack proves: `Compose`, device, images, ports.\nWhat the line does not prove, above all pitfalls, backup and restore, stays empty. Ask for it with ask_user, one question per new note; do not guess. Per line: host/stack | compose file | services.",
+    ),
+    (
+        "andonTemplate",
+        "Muster ist die Vorlage {}; ersetze ihre Platzhalter:\n{}",
+        "The pattern is the template {}; replace its placeholders:\n{}",
+    ),
+    (
+        "andonNoTemplate",
+        "Muster ist eine vorhandene Dienstnotiz, am besten desselben Hosts; übernimm Aufbau und Frontmatter-Felder, nicht den Inhalt.",
+        "The pattern is an existing note of a service, best of the same host; take over its structure and frontmatter fields, not its content.",
+    ),
+    (
+        "andonTemplateGone",
+        "Die Vorlage {} ist nicht lesbar (andon.template in der config.yaml): fehlt sie, oder liegt sie in keinem freigegebenen Ordner?",
+        "The template {} cannot be read (andon.template in config.yaml): is it missing or outside the allowed folders?",
+    ),
+    (
+        "andonTemplateLocal",
+        "Die Vorlage {} darf nur an ein lokales Modell.",
+        "The template {} may only go to a local model.",
+    ),
+    (
+        "andonTask.docs.orphan",
+        "Der Link unter `Compose` im Frontmatter dieser Notizen führt zu keiner Compose-Datei. Korrigiere ihn, wenn die Notiz den richtigen nennt; frage sonst nach, ob es den Dienst noch gibt. Je Zeile: Notiz | Link.",
+        "The link under `Compose` in the frontmatter of these notes leads to no compose file. Correct it if the note names the right one; otherwise ask whether the service still exists. Per line: note | link.",
+    ),
+    (
+        "andonTask.docs.deprecated_live",
+        "Diese Notizen sind als veraltet markiert, der Stack steht aber noch im Compose-Repo. Frage je Notiz nach, ob die Markierung falsch ist oder der Stack weg soll; ändere nur, was die Notiz selbst belegt. Je Zeile: Notiz | Host/Stack | Compose-Datei | Dienste.",
+        "These notes are marked deprecated, but the stack is still in the compose repository. Ask for each note whether the mark is wrong or the stack should go; change only what the note itself proves. Per line: note | host/stack | compose file | services.",
+    ),
+    (
+        "andonTask.docs.drift",
+        "Das Frontmatter dieser Notizen weicht von der Compose-Datei ab. Setze die genannten Felder auf den neuen Wert und passe Stellen im Text an, die den alten nennen. Je Zeile: Notiz | Feld: alt → neu (Quelle).",
+        "The frontmatter of these notes differs from the compose file. Set the named fields to the new value and adjust places in the text that name the old one. Per line: note | field: old → new (source).",
+    ),
+];
