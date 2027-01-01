@@ -21,7 +21,7 @@ impl Service {
         let mut store = self.store();
         let now = self.timestamp();
         let batch = store.get_mut(id)?;
-        if self.is_running(id) {
+        if batch.revising || self.is_running(id) {
             return Err(Error::Running);
         }
         let file = file_mut(batch, path)?;

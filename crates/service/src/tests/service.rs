@@ -278,6 +278,10 @@ fn running_batch_is_closed() {
             .text
             .contains("context canceled")
     );
+    // The same between your feedback and the start of its run.
+    s.store().get_mut(&id).unwrap().revising = true;
+    assert!(is_closed(s.reopen(&id, NEXTCLOUD).expect_err("reopened")));
+    s.store().get_mut(&id).unwrap().revising = false;
     assert!(accept(&s, &id, NEXTCLOUD).written);
 }
 
