@@ -81,6 +81,16 @@ fn redacts_line_by_line() {
     );
 }
 
+/// The whole text hides the password in the address, the line alone the whole cell.
+#[test]
+fn restores_a_line_hidden_twice() {
+    let redactor = Redactor::new();
+    let text = "| Passwort |\n| Token | https://u:geheim99@h |";
+    let lines = redactor.redact_lines(text);
+    assert!(!lines[1].contains("geheim99"), "{}", lines[1]);
+    assert_eq!(redactor.restore(&lines.join("\n")), text);
+}
+
 /// A word border is ASCII: an umlaut right before a token must not hide it.
 #[test]
 fn finds_a_token_after_an_umlaut() {
