@@ -102,22 +102,20 @@ fn values<'t>(
         .filter_map(move |found| found.get(group).map(|m| m.range()))
 }
 
-/// The secret values of all "key: value" lines. Behind a value that is none another key may
-/// follow: `Passwort: none, Token: geheim123`.
+/// The secret values of all "key: value" lines. More keys may follow in the same line, e.g.
+/// `Passwort: none, Token: geheim123`.
 fn key_values(text: &str) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     let mut at = 0;
-    while let Some(found) = patterns::KEY_VALUE.captures_at(text, at) {
-        let Some(rest) = found.get(2) else {
+    while let Some(found) = patterns::KEY_VALUE.captures(&text[at..]) {
+        let (Some(whole), Some(key)) = (found.get(0), found.get(1)) else {
             break;
         };
-        let value = key_value(text, &found);
-        at = if value.is_some() {
-            rest.end()
-        } else {
-            rest.start()
-        };
-        out.extend(value);
+        at += whole.end();
+        if let Some(value) = key_value(text, key.as_str(), at) {
+            at = value.end;
+            out.push(value);
+        }
     }
     out
 }
@@ -139,13 +137,15 @@ fn cells(text: &str) -> Vec<Range<usize>> {
     out
 }
 
-/// The value of a "key: value" line, unless the key only names a setting, e.g. `token_url`.
-fn key_value(text: &str, found: &Captures) -> Option<Range<usize>> {
-    let key = found.get(1)?.as_str().trim();
+/// The value of a "key: value" line, which starts at `from`, unless the key only names a
+/// setting, e.g. `token_url`.
+fn key_value(text: &str, key: &str, from: usize) -> Option<Range<usize>> {
+    let key = key.trim();
     if patterns::SETTING_KEY.is_match(key) && !patterns::WEBHOOK.is_match(key) {
         return None;
     }
-    let range = line_value(text, found.get(2)?.range());
+    let end = text[from..].find('\n').map_or(text.len(), |at| from + at);
+    let range = line_value(text, from..end);
     is_secret(&text[range.clone()]).then_some(range)
 }
 

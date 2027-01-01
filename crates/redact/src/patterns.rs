@@ -19,8 +19,8 @@ macro_rules! patterns {
 }
 
 patterns! {
-    /// "key: value" or "KEY=value"; the value is the rest of the line (see `line_value`).
-    KEY_VALUE = r#"(?im)(?:^|[SPACE\-\*\|>"'(,;])((?:[a-z0-9_]*[_\- ]?)?(?:passwor[dt]|passphrase|kennwort|passwd|pwd|pass|secret|geheimnis|token|api[_\- ]?key|apikey|app[_\- ]?key|client[_\- ]?secret|access[_\- ]?key|private[_\- ]?key|auth[_\- ]?key|webhook[_\- ]?url)[a-z0-9_]*)[ \t]*(?:\*\*)?[ \t]*[:=][ \t]*(?:\*\*)?[ \t]*([^\n]*)"#;
+    /// "key: " or "KEY="; the value is the rest of the line (see `line_value`).
+    KEY_VALUE = r#"(?im)(?:^|[SPACE\-\*\|>"'(,;])((?:[a-z0-9_]*[_\- ]?)?(?:passwor[dt]|passphrase|kennwort|passwd|pwd|pass|secret|geheimnis|token|api[_\- ]?key|apikey|app[_\- ]?key|client[_\- ]?secret|access[_\- ]?key|private[_\- ]?key|auth[_\- ]?key|webhook[_\- ]?url)[a-z0-9_]*)[ \t]*(?:\*\*)?[ \t]*[:=][ \t]*(?:\*\*)?[ \t]*"#;
     /// "| Passwort | xyz |"
     TABLE = r"(?im)\|[SPACE]*(?:\*\*)?[^|\n]*(?:passwor[dt]|passphrase|kennwort|passwd|pwd|secret|geheimnis|token|api[_\- ]?key|app[_\- ]?key|client[_\- ]?secret|private[_\- ]?key)[^|\n]*?(?:\*\*)?[SPACE]*\|[SPACE]*`?([^|\n`]*?)`?[SPACE]*\|";
     /// Known token formats (sk-ant-…, ghp_…, AKIA…).
@@ -41,12 +41,13 @@ patterns! {
     /// A word counts only as a whole: "Januar2026!" is a password.
     REFERENCE = r"(?ix)^[*_]*(?:
         \{\{[\p{L}_\x20.:\-]*\}\}$ | \$\{[^}]*\}? | <[^>]*>? | \[\[.* | ⟦.*
+        | (?:\$[A-Z_][A-Z0-9_]*\[ | \$?env[.(] | optional\[ )
         | (?:\$[A-Z_][A-Z0-9_]*
-            | (?:siehe|see|vaultwarden|bitwarden|keepass(?:xc)?|keychain|kwallet|env|ssh|oauth2?|oidc|sso
-                |totp|2fa|mfa|hash(?:ed)?|bcrypt|argon2(?:id?)?)(?:-\p{L}+)*
-          )(?:[:/] | [,;.)*_]*(?:[SPACE\x20]|$))
-        | (?:n/?a|none|keins?|leer|empty|true|false|ja|nein|yes|no|required|erforderlich|optional
-            |x+(?:-x+)*|•+|\.\.\.|…|—|-+)[,;.:)*_]*(?:[SPACE\x20]|$)
+            | (?:siehe|see|vaultwarden|bitwarden|keepass(?:xc|dx|2)?|keychain|kwallet|env|ssh|oauth2?|oidc|sso
+                |totp|2fa|mfa|hash(?:ed)?|bcrypt|argon2(?:id?)?)(?:[-_]\p{L}+)*
+          )(?:[:/] | [,;.?)*_]*(?:[SPACE\x20]|$))
+        | (?:n/?a|none|keine?[mnrs]?|leere?[mnrs]?|noch|notwendig|ja/nein|yes/no|true/false|empty|true|false|ja|nein|yes|no|required|erforderlich|optional
+            |x+(?:-x+)*|•+|\.\.\.|…|—|-+)[,;.:?)*_]*(?:[SPACE\x20]|$)
         | $
     )";
     /// A placeholder of the `Redactor`.
