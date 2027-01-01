@@ -21,7 +21,7 @@ Built for the homelab/IT documentation in an Obsidian vault, usable for any fold
   default; Kante and Kante Light are opt-in.
 
 ```
-hansei-kde (C++/QML) ─┐                    ┌─ vault (scope, index, writes) ─ journal (undo)
+hansei-kde (Rust/QML)─┐                    ┌─ vault (scope, index, writes) ─ journal (undo)
 hansei (TUI) ─────────┼─ core/service ─────┼─ batches (versions, decisions, thread)
 scripts, andon ───────┘   JSON-RPC 2.0     ├─ rules (checks, rulebooks)
                           Unix socket       └─ agent ─ llm (Claude, OpenAI-compatible)
@@ -31,7 +31,7 @@ scripts, andon ───────┘   JSON-RPC 2.0     ├─ rules (checks,
 
 ```sh
 make build && install -m755 bin/hansei ~/.local/bin/     # Go 1.26+
-make kde && sudo cmake --install kde/build                 # Qt 6.6+, KF 6.8+, ECM, Ninja,
+make kde && sudo cmake --install kde/build                 # Qt 6.6+, KF 6.8+, ECM, Ninja, Rust 1.95+,
                                                            # Kirigami (+ Addons), syntax-highlighting
 hansei init --vault ~/Obsidian/Vault --allow IT --block "Diary,Letters"
 ```

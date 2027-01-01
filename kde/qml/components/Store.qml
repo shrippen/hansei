@@ -1,4 +1,6 @@
 import QtQuick
+import org.kde.notification
+import Hansei.Client
 import Kante
 /**
  * Shared app state, refreshed from the daemon and its events.
@@ -64,15 +66,53 @@ QtObject {
         }
     }
 
+    // Calls that wait for their answer: id → callback.
+    property var _calls: new Map()
+    property int _lastCall: 0
+
     function call(method, params, cb) {
-        Hansei.call(method, params || {}, function (result, error) {
-            if (error) {
-                store.fail(error)
-            }
-            if (cb) {
-                cb(result, error)
-            }
-        })
+        _lastCall++
+        _calls.set(_lastCall, cb)
+        Hansei.call(_lastCall, method, JSON.stringify(params || {}))
+    }
+
+    function answer(id, result, error) {
+        const cb = _calls.get(id)
+        _calls.delete(id)
+        if (error) {
+            fail(error)
+        }
+        if (cb) {
+            cb(result, error)
+        }
+    }
+
+    // Why there is no connection, "" with one.
+    readonly property string problem: {
+        switch (Hansei.trouble) {
+        case Hansei.Setup: return Hansei.about
+        case Hansei.NoAnswer: return i18n("The Hansei service does not answer. Start “hansei daemon” in a terminal to see why.")
+        case Hansei.NoProgram: return i18n("The program “hansei” was not found. Install it or set HANSEI_BIN.")
+        case Hansei.NoStart: return i18n("Could not start “%1”.", Hansei.about)
+        default: return ""
+        }
+    }
+    readonly property bool needsSetup: Hansei.trouble === Hansei.Setup
+
+    // Tells the desktop, unless the app is in front of you anyway.
+    function notify(title, text) {
+        if (Qt.application.state !== Qt.ApplicationActive) {
+            notification.createObject(store, { title: title, text: text }).sendEvent()
+        }
+    }
+
+    property Component notification: Component {
+        Notification {
+            componentName: "hansei"
+            eventId: "batchReady"
+            iconName: "io.github.shrippen.hansei"
+            onClosed: destroy()
+        }
     }
 
     function refresh() {
@@ -167,7 +207,7 @@ QtObject {
             for (const b of r) {
                 now[b.id] = b.running
                 if (was[b.id] && !b.running) {
-                    Hansei.notify(b.title, b.column === "failed" ? b.error : i18np("One file ready for review", "%1 files ready for review", b.counts.files))
+                    notify(b.title, b.column === "failed" ? b.error : i18np("One file ready for review", "%1 files ready for review", b.counts.files))
                 }
             }
             _running = now
@@ -186,7 +226,16 @@ QtObject {
 
     property Connections events: Connections {
         target: Hansei
-        function onEvent(kind, id, text, path) {
+        function onAnswered(id, result) {
+            store.answer(id, JSON.parse(result))
+        }
+        function onRefused(id, error) {
+            store.answer(id, undefined, error)
+        }
+        function onDropped(id) {
+            store.answer(id, undefined, i18n("Connection to the Hansei service lost."))
+        }
+        function onHappened(kind, id, text, path) {
             switch (kind) {
             case "progress": {
                 const p = Object.assign({}, store.progress)

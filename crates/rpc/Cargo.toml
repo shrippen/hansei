@@ -9,6 +9,7 @@ publish.workspace = true
 hansei-batch.workspace = true
 hansei-diff.workspace = true
 hansei-service.workspace = true
+hansei-wire.workspace = true
 rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true

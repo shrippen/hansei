@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.settings as KirigamiSettings
+import Hansei.Client
 import Kante
 import "components"
 
@@ -124,7 +125,7 @@ Kirigami.ApplicationWindow {
     // "Review with Hansei…" from Dolphin: a folder inside the vault opens a task with that scope.
     property bool startFolderDone: false
     function openStartFolder() {
-        const folder = Hansei.startFolder()
+        const folder = Qt.application.arguments.slice(1).find(word => !word.startsWith("-"))
         if (startFolderDone || !folder) {
             return
         }
@@ -228,8 +229,8 @@ Kirigami.ApplicationWindow {
         z: 10
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Kirigami.Units.largeSpacing }
         type: Kirigami.MessageType.Warning
-        visible: Hansei.problem !== "" && !Hansei.needsSetup
-        text: Hansei.problem
+        visible: store.problem !== "" && !store.needsSetup
+        text: store.problem
         actions: Kirigami.Action {
             text: i18n("Try again")
             icon.name: "view-refresh"
@@ -247,8 +248,8 @@ Kirigami.ApplicationWindow {
 
     Connections {
         target: Hansei
-        function onProblemChanged() {
-            if (Hansei.needsSetup && root.current !== "setup") {
+        function onTroubleChanged() {
+            if (Hansei.trouble === Hansei.Setup && root.current !== "setup") {
                 root.current = "setup"
                 pageStack.clear()
                 pageStack.push(setupPage)
@@ -269,7 +270,7 @@ Kirigami.ApplicationWindow {
 
     Component.onCompleted: {
         layout.sessions = layout.sessions + 1
-        if (Hansei.needsSetup) {
+        if (store.needsSetup) {
             current = "setup"
             pageStack.push(setupPage)
             return

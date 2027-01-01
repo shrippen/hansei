@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::VERSION;
-use crate::wire::{Code, Failure};
+use hansei_wire::{Code, Failure};
 
 /// Reads the parameters and calls the service.
 pub type Handler = fn(&dyn Api, Value) -> Result<Value, Failure>;

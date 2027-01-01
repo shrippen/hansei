@@ -48,8 +48,10 @@ Kirigami.Dialog {
                     delegate: RowLayout {
                         required property var modelData
                         spacing: Kirigami.Units.largeSpacing
+                        // Only for the name of the keys in your language.
+                        Shortcut { id: keys; sequence: modelData[0]; enabled: false }
                         QQC2.Label {
-                            text: modelData[0].indexOf("+") > 0 ? Hansei.keyName(modelData[0]) : modelData[0]
+                            text: modelData[0].indexOf("+") > 0 ? keys.nativeText : modelData[0]
                             font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize, true)
                             Layout.preferredWidth: Kirigami.Units.gridUnit * 4
                         }

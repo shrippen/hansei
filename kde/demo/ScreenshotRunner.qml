@@ -1,4 +1,5 @@
 import QtQuick
+import Hansei.Client
 
 // Demo builds only: walks the shots of demo/shots.json ($SHOT_PLAN) and saves each window
 // grab as $SHOT_DIR/<name>.png, then quits. Does nothing without a plan.
@@ -98,7 +99,7 @@ Item {
     }
 
     Timer {
-        running: runner.shots.length > 0 && (Hansei.connected || Hansei.needsSetup)
+        running: runner.shots.length > 0 && (Hansei.connected || applicationWindow().store.needsSetup)
         interval: 2500
         onTriggered: runner.step()
     }

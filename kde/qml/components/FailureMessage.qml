@@ -13,7 +13,7 @@ Kirigami.InlineMessage {
 
     type: Kirigami.MessageType.Error
     text: source.failures.join("\n")
-    visible: here && source.failures.length > 0 && Hansei.problem === ""
+    visible: here && source.failures.length > 0 && source.problem === ""
     // Not showCloseButton: it writes `visible` and would hide every later error.
     actions: Kirigami.Action {
         text: i18n("Close")

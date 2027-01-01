@@ -1,7 +1,10 @@
-//! The messages on the socket.
+//! The messages on the socket of the daemon and where it is, without the service behind it: the
+//! KDE app needs nothing else from the core.
 
+use std::env;
 use std::io::{self, BufRead, Read, Write};
 use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
@@ -120,4 +123,19 @@ pub fn read_line(from: &mut impl BufRead) -> Option<Vec<u8>> {
         return None;
     }
     Some(line)
+}
+
+const SOCKET_VAR: &str = "HANSEI_SOCKET";
+const RUNTIME_VAR: &str = "XDG_RUNTIME_DIR";
+const SOCKET_NAME: &str = "hansei.sock";
+
+/// `$HANSEI_SOCKET` or `$XDG_RUNTIME_DIR/hansei.sock`.
+pub fn socket_path() -> PathBuf {
+    let given = |name| env::var_os(name).filter(|value| !value.is_empty());
+    if let Some(path) = given(SOCKET_VAR) {
+        return path.into();
+    }
+    given(RUNTIME_VAR)
+        .map_or_else(env::temp_dir, PathBuf::from)
+        .join(SOCKET_NAME)
 }

@@ -1,4 +1,3 @@
-#include "client.h"
 #ifdef HANSEI_DEMO
 #include "../demo/shots.h"
 #endif
@@ -11,7 +10,6 @@
 #include <QFileInfo>
 #include <QIcon>
 #include <QQmlApplicationEngine>
-#include <QQmlContext>
 #include <QQuickStyle>
 #include <QUrl>
 
@@ -43,8 +41,6 @@ int main(int argc, char *argv[])
     KLocalization::setupLocalizedContext(&engine);
     engine.addImportPath(QStringLiteral("qrc:/qml"));
 
-    auto *client = new Client(&engine, &app);
-    engine.rootContext()->setContextProperty(QStringLiteral("Hansei"), client);
 #ifdef HANSEI_DEMO
     Shots::install(engine);
 #endif
@@ -52,6 +48,5 @@ int main(int argc, char *argv[])
     if (engine.rootObjects().isEmpty()) {
         return 1;
     }
-    client->start();
     return app.exec();
 }
