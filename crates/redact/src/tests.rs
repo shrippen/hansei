@@ -51,6 +51,36 @@ fn hides_a_key_that_starts_behind_text() {
     assert_eq!(redactor.restore(&sent), text);
 }
 
+#[test]
+fn finds_private_keys() {
+    for key in [
+        "-----BEGIN RSA PRIVATE KEY-----\nMIIEabc\nMIIEdef==", // the end is cut off
+        "-----BEGIN RSA PRIVATE KEY-----\r\nMIIEabc\r\nMIIEdef",
+        "-----BEGIN RSA PRIVATE KEY-----\nDEK-Info: AES-128-CBC,00\n\nMIIEabc",
+        "-----BEGIN PGP PRIVATE KEY BLOCK-----\n\nlQOYabc\n=ab12\n-----END PGP PRIVATE KEY BLOCK-----",
+        "---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----\nP2/abc\n---- END SSH2 ENCRYPTED PRIVATE KEY ----",
+        "-----begin private key-----\nMIIEabc\n-----end private key-----",
+        "Private-Lines: 2\r\nAAAAabc\r\nAAAAdef=",
+        "AGE-SECRET-KEY-1QYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQ",
+    ] {
+        let text = format!("# Key\n{key}\nEin Satz danach.\nPrivate-MAC: 1");
+        assert_eq!(found(&text), [key]);
+    }
+    let prose = "Die Datei beginnt mit -----BEGIN PRIVATE KEY----- und mehr.\nEin Satz.";
+    assert!(found(prose).is_empty(), "no key follows");
+}
+
+#[test]
+fn redacts_line_by_line() {
+    let redactor = Redactor::new();
+    let text = "a\n-----BEGIN PRIVATE KEY-----\nMIIEabc\n-----END PRIVATE KEY----- b\nc";
+    let lines = redactor.redact_lines(text);
+    assert_eq!(
+        lines,
+        ["a", "⟦GEHEIM_1⟧", "⟦GEHEIM_1⟧", "⟦GEHEIM_1⟧ b", "c"]
+    );
+}
+
 /// A word border is ASCII: an umlaut right before a token must not hide it.
 #[test]
 fn finds_a_token_after_an_umlaut() {

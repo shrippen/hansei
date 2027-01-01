@@ -24,11 +24,15 @@ patterns! {
     /// "| Passwort | xyz |"
     TABLE = r"(?im)\|[SPACE]*(?:\*\*)?[^|\n]*(?:passwor[dt]|passphrase|kennwort|passwd|pwd|secret|geheimnis|token|api[_\- ]?key|app[_\- ]?key|client[_\- ]?secret|private[_\- ]?key)[^|\n]*?(?:\*\*)?[SPACE]*\|[SPACE]*`?([^|\n`]*?)`?[SPACE]*\|";
     /// Known token formats (sk-ant-…, ghp_…, AKIA…).
-    TOKEN = r"(?-u:\b)(?:sk-ant-[A-Za-z0-9_\-]{16,}|sk-[A-Za-z0-9]{32,}|gh[pousr]_[A-Za-z0-9]{30,}|glpat-[A-Za-z0-9_\-]{20,}|xox[baprs]-[A-Za-z0-9\-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_\-]{35})(?-u:\b)";
+    TOKEN = r"(?-u:\b)(?:sk-ant-[A-Za-z0-9_\-]{16,}|sk-[A-Za-z0-9]{32,}|gh[pousr]_[A-Za-z0-9]{30,}|glpat-[A-Za-z0-9_\-]{20,}|xox[baprs]-[A-Za-z0-9\-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_\-]{35}|(?i:AGE-SECRET-KEY-(?:PQ-)?1[A-Z0-9]{20,}))(?-u:\b)";
     JWT = r"(?-u:\b)eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}(?-u:\b)";
     /// <https://user:pass@host>
     URL_CREDS = r"[a-zA-Z][a-zA-Z0-9+.\-]*://[^SPACE:/@]+:([^SPACE@/]+)@";
-    PEM = r"(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----";
+    /// A private key from BEGIN to END, also of PGP and SSH2. Without END, what looks like the
+    /// key: the headers and lines of one Base64 word.
+    PEM = r"(?im)-{4,5} ?BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)? ?-{4,5}(?:(?s:.)*?-{4,5} ?END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)? ?-{4,5}|(?:(?:[ \t\r]*\n)+[ \t>]*(?:[A-Z0-9+/]{4,}=*|=[A-Z0-9+/]{4}|(?:Proc-Type|DEK-Info|Version|Comment):[^\n]*)[ \t\r]*$)+)";
+    /// The secret part of a PuTTY key file.
+    PUTTY = r"(?im)Private-Lines:[ \t]*[0-9]+(?:[ \t\r]*\n[ \t>]*[A-Z0-9+/]+=*[ \t\r]*$)+";
     /// Keys that name a setting about a secret, not the secret (…_URL, …_METHOD, …_FILE).
     SETTING_KEY = r"(?i)(?:ur[il]|endpoint|method|type|path|file|dir|name|user|username|mode|length|lifetime|expiry|expires|timeout|header|enabled?|algorithm|provider|scope)$";
     WEBHOOK = r"(?i)webhook";

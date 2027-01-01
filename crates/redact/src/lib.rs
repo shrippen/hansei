@@ -71,6 +71,7 @@ pub fn find(text: &str) -> Vec<Match> {
 
     for (pattern, kind) in [
         (&patterns::PEM, Kind::PrivateKey),
+        (&patterns::PUTTY, Kind::PrivateKey),
         (&patterns::TOKEN, Kind::Token),
         (&patterns::JWT, Kind::Jwt),
     ] {
@@ -221,6 +222,20 @@ impl Redactor {
     pub fn redact(&self, text: &str) -> String {
         let mut names = self.names();
         replace(text, |_, value| names.name(value))
+    }
+
+    /// The lines of a text without secrets. A secret over several lines (a private key) is
+    /// hidden in each of them, so that a single line can be shown.
+    pub fn redact_lines(&self, text: &str) -> Vec<String> {
+        let hidden = {
+            let mut names = self.names();
+            replace(text, |_, value| {
+                let name = names.name(value);
+                vec![name; value.split('\n').count()].join("\n")
+            })
+        };
+        // On its own a line may still show what the whole text hid from the patterns.
+        hidden.split('\n').map(|line| self.redact(line)).collect()
     }
 
     /// Puts the original values back where the AI kept a placeholder.
