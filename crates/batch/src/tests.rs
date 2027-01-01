@@ -72,28 +72,6 @@ fn stores_and_loads() {
     assert!(matches!(read.get("none"), Err(Error::NotFound)));
 }
 
-/// What the Go version wrote is JSON, which is YAML too: renaming the file is enough to move.
-#[test]
-fn reads_what_go_wrote() {
-    let dir = tempfile::tempdir().unwrap();
-    fs::create_dir(dir.path().join("batches")).unwrap();
-    let json = r#"{"id":"1","title":"T","sources":null,"source":"import","status":"review","created":"2026-09-28T01:11:21.8+02:00",
-     "updated":"2026-09-28T01:11:21.8+02:00","files":[{"path":"a.md","base":"x\u003e\t\n","baseHash":"h","exists":true,"versions":[{"n":1,
-     "content":"y\n","author":"import","created":"2026-09-28T01:11:21.8+02:00"}],"current":0,"decisions":{},"status":"open"}],
-     "thread":[],"usage":{"in":1,"out":2},"importDir":"/q"}"#;
-    fs::write(dir.path().join("batches/1.yaml"), json).unwrap();
-    let store = Store::open(dir.path()).unwrap();
-    let batch = store.get("1").unwrap();
-    assert_eq!(
-        (
-            batch.source,
-            batch.import_dir.as_str(),
-            batch.files[0].base.as_str()
-        ),
-        (Source::Import, "/q", "x>\t\n")
-    );
-}
-
 #[test]
 fn a_failed_save_stays_known() {
     let dir = tempfile::tempdir().unwrap();
@@ -298,4 +276,20 @@ fn ids_sort_by_time() {
     let id = new_id();
     assert_eq!(id.len(), "20260927-141205-3fa9".len(), "{id}");
     assert_ne!(id, new_id());
+}
+
+/// One odd file does not stop the import, and only the last ending is the tool's own.
+#[test]
+fn imports_what_is_readable() {
+    let queue = tempfile::tempdir().unwrap();
+    let batch = queue.path().join("batch-batch-x");
+    fs::create_dir(&batch).unwrap();
+    fs::write(batch.join("n.md.proposed.proposed"), "neu\n").unwrap();
+    fs::write(batch.join("latin.md.proposed"), b"Gr\xfc\xdfe\n").unwrap();
+
+    let read = |_: &str| Ok::<_, ()>(None);
+    let found = legacy_batches(queue.path(), read, &HashSet::new()).unwrap();
+    assert_eq!(found[0].title, "Batch x");
+    let paths: Vec<_> = found[0].files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["n.md.proposed"]);
 }

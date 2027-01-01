@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use serde::de::IntoDeserializer;
 use serde::{Deserialize, Deserializer, Serialize};
 
 /// The three visual styles; System (the platform theme) is the default.
@@ -17,37 +18,58 @@ pub enum Style {
 }
 
 /// Selects the client for a provider.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ProviderKind {
-    #[default]
     Anthropic,
     /// Any OpenAI-compatible endpoint (Ollama, LM Studio, …).
     OpenAi,
     /// Only in demo builds.
     Demo,
+    /// Anything else, also a missing kind. Only this provider cannot be used; it must never
+    /// pass for one of the others, or notes could go to the wrong place.
+    #[serde(untagged)]
+    Other(String),
+}
+
+impl Default for ProviderKind {
+    fn default() -> Self {
+        Self::Other(String::new())
+    }
 }
 
 /// One configured AI backend.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Provider {
+    #[serde(deserialize_with = "or_default")]
     pub name: String,
+    #[serde(deserialize_with = "or_default")]
     pub kind: ProviderKind,
+    #[serde(deserialize_with = "or_default")]
     pub model: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(
+        deserialize_with = "or_default",
+        skip_serializing_if = "String::is_empty"
+    )]
     pub base_url: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(
+        deserialize_with = "or_default",
+        skip_serializing_if = "String::is_empty"
+    )]
     pub fallback: String,
-    #[serde(skip_serializing_if = "is_default")]
+    #[serde(deserialize_with = "or_default", skip_serializing_if = "is_default")]
     pub local: bool,
     /// Price per million input tokens, 0: unknown.
-    #[serde(skip_serializing_if = "is_default")]
+    #[serde(deserialize_with = "or_default", skip_serializing_if = "is_default")]
     pub price_in: f64,
     /// Price per million output tokens, 0: unknown.
-    #[serde(skip_serializing_if = "is_default")]
+    #[serde(deserialize_with = "or_default", skip_serializing_if = "is_default")]
     pub price_out: f64,
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(
+        deserialize_with = "or_default",
+        skip_serializing_if = "String::is_empty"
+    )]
     pub currency: String,
 }
 
@@ -55,9 +77,11 @@ pub struct Provider {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Rulebook {
-    pub folder: String,
     #[serde(deserialize_with = "or_default")]
-    pub files: Vec<String>,
+    pub folder: String,
+    /// Without an entry the default rules apply, an empty list means no rules.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub files: Option<Vec<String>>,
 }
 
 /// The rule checks that run without AI.
@@ -134,16 +158,16 @@ pub struct Config {
     pub provider: String,
     #[serde(deserialize_with = "or_default", skip_serializing_if = "Vec::is_empty")]
     pub providers: Vec<Provider>,
-    #[serde(deserialize_with = "or_default")]
+    #[serde(deserialize_with = "style")]
     pub style: Style,
     #[serde(
         deserialize_with = "or_default",
         skip_serializing_if = "String::is_empty"
     )]
     pub language: String,
-    #[serde(deserialize_with = "or_default", skip_serializing_if = "is_default")]
+    #[serde(deserialize_with = "amount", skip_serializing_if = "is_default")]
     pub max_batch_files: usize,
-    #[serde(deserialize_with = "or_default", skip_serializing_if = "is_default")]
+    #[serde(deserialize_with = "amount", skip_serializing_if = "is_default")]
     pub max_turns: usize,
     /// Most the AI may cost per month and currency; 0: no limit.
     #[serde(deserialize_with = "or_default", skip_serializing_if = "is_default")]
@@ -170,6 +194,20 @@ where
     T: Default + Deserialize<'de>,
 {
     Ok(Option::deserialize(source)?.unwrap_or_default())
+}
+
+/// Reads an empty name as the default.
+fn style<'de, D: Deserializer<'de>>(source: D) -> Result<Style, D::Error> {
+    match or_default::<D, String>(source)? {
+        name if name.is_empty() => Ok(Style::default()),
+        name => Style::deserialize(name.into_deserializer()),
+    }
+}
+
+/// A number of things. Less than none reads as 0, which means the default.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn amount<'de, D: Deserializer<'de>>(source: D) -> Result<usize, D::Error> {
+    or_default(source).map(|number: f64| number as usize)
 }
 
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {

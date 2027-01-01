@@ -198,23 +198,24 @@ impl Config {
         self.providers.iter().find(|p| p.name == name)
     }
 
-    /// The rule notes of a folder: the longest matching rulebook, else or if it is
-    /// empty the defaults.
+    /// The rule notes of a folder: the longest matching rulebook, else the defaults.
     pub fn rulebook_files(&self, folder: &str) -> &[String] {
         let books = self
             .rulebooks
             .iter()
-            .map(|book| (book.folder.as_str(), &book.files));
-        match nearest(folder, books) {
-            Some(files) if !files.is_empty() => files,
-            _ => &self.default_rules,
-        }
+            .map(|book| (book.folder.as_str(), book.files.as_ref()));
+        nearest(folder, books)
+            .flatten()
+            .unwrap_or(&self.default_rules)
     }
 
     /// Every rulebook note: default rules and all rulebooks, each once.
     pub fn rule_files(&self) -> Vec<&str> {
         let mut seen = HashSet::new();
-        let books = self.rulebooks.iter().flat_map(|book| &book.files);
+        let books = self
+            .rulebooks
+            .iter()
+            .flat_map(|book| book.files.iter().flatten());
         self.default_rules
             .iter()
             .chain(books)

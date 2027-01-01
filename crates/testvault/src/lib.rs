@@ -80,7 +80,7 @@ pub fn new() -> TestVault {
     config.default_rules = list(&["agent.md"]);
     config.rulebooks = vec![Rulebook {
         folder: "IT".into(),
-        files: list(&["IT/Design.md", "agent.md"]),
+        files: Some(list(&["IT/Design.md", "agent.md"])),
     }];
     config.checks.codenames = BTreeMap::from([("SW-NAS01".into(), "Nebelhorn".into())]);
     config.checks.required =

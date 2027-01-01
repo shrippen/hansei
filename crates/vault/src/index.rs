@@ -115,7 +115,7 @@ impl Index {
 
         // Links with a folder part must match the end of the path (Obsidian's resolution).
         if target.contains('/') {
-            let suffix = format!("{}{NOTE_EXT}", target.to_lowercase());
+            let suffix = format!("{target}{NOTE_EXT}").to_lowercase();
             return found
                 .iter()
                 .find(|path| path.to_lowercase().ends_with(&suffix))

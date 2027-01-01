@@ -213,6 +213,31 @@ fn finds_headings_outside_of_code() {
     assert_eq!(note.headings, ["# A", "## C d"]);
 }
 
+/// A template nobody filled in is no frontmatter.
+#[test]
+fn a_block_as_key_is_no_frontmatter() {
+    let (front, end) = frontmatter("---\nx: {{date}}\n---\n");
+    assert!(front.is_empty());
+    assert_eq!(end, 0);
+}
+
+/// Σ at the end of a name has two small forms; the folder part must match all the same.
+#[test]
+fn a_link_with_folder_ignores_case() {
+    let (_test, vault) = open();
+    vault.write("IT/ΟΔΟΣ.md", "x").unwrap();
+    assert_eq!(vault.resolve("IT/ΟΔΟΣ").as_deref(), Some("IT/ΟΔΟΣ.md"));
+}
+
+/// Only the name of an attachment in a blocked folder is known: the link is not dead.
+#[test]
+fn a_blocked_attachment_exists() {
+    let (_test, vault) = open();
+    fs::write(vault.root().join("Tagebuch/Plan.png"), "x").unwrap();
+    vault.scan();
+    assert!(vault.link_exists("Plan.png"));
+}
+
 #[test]
 fn links_in_tables() {
     let found =

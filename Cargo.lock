@@ -785,7 +785,9 @@ name = "hansei-secrets"
 version = "0.0.0"
 dependencies = [
  "keyring",
+ "secret-service",
  "thiserror",
+ "zbus",
 ]
 
 [[package]]

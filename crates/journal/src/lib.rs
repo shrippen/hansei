@@ -5,7 +5,7 @@
 mod tests;
 
 use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -136,18 +136,41 @@ impl Journal {
         let text = format!("{RECORD_START}{}", serde_norway::to_string(record)?);
         let mut log = OpenOptions::new()
             .create(true)
+            .read(true)
             .append(true)
             .mode(hansei_files::PRIVATE_FILE)
             .open(&self.path)?;
+        // Not behind half a line that a crash left.
+        let text = if is_cut(&mut log)? {
+            format!("\n{text}")
+        } else {
+            text
+        };
         Ok(log.write_all(text.as_bytes())?)
     }
+}
+
+/// Whether the log ends in the middle of a line.
+fn is_cut(log: &mut fs::File) -> io::Result<bool> {
+    if log.metadata()?.len() == 0 {
+        return Ok(false);
+    }
+    let mut last = [0];
+    log.seek(SeekFrom::End(-1))?;
+    log.read_exact(&mut last)?;
+    Ok(last != *b"\n")
+}
+
+/// Whether a record was written to its end: the time comes after all texts.
+fn is_whole(entry: &Entry) -> bool {
+    !entry.id.is_empty() && entry.time != Timestamp::default()
 }
 
 fn parse(raw: &str) -> Vec<Entry> {
     let mut entries: Vec<Entry> = Vec::new();
     for text in format!("\n{raw}").split(&format!("\n{RECORD_START}")) {
         match serde_norway::from_str(text) {
-            Ok(Record::Write(entry)) if !entry.id.is_empty() => entries.push(entry),
+            Ok(Record::Write(entry)) if is_whole(&entry) => entries.push(entry),
             Ok(Record::Undo { undo_of, .. }) => {
                 entries
                     .iter_mut()

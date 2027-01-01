@@ -31,7 +31,7 @@ struct Comment {
 }
 
 /// One batch per sub folder with changes. Folders in `known` were imported before; a note that
-/// `read` rejects is left out.
+/// `read` rejects or that is no text is left out.
 pub fn legacy_batches<E>(
     queue: &Path,
     read: impl Fn(&str) -> Result<Option<String>, E>,
@@ -82,13 +82,13 @@ fn legacy_batch<E>(
         let Some(rel) = proposed.strip_prefix(dir).ok().and_then(Path::to_str) else {
             continue;
         };
-        let rel = rel.trim_end_matches(PROPOSED).to_owned();
+        let rel = rel.strip_suffix(PROPOSED).unwrap_or(rel).to_owned();
         // Also if it is left out below or gone: the old tool read it.
         sources.push(rel.clone());
-        let Ok(base) = read(&rel) else {
+        let (Ok(base), Ok(content)) = (read(&rel), fs::read_to_string(&proposed)) else {
             continue;
         };
-        let Some(file) = legacy_file(&rel, base, fs::read_to_string(&proposed)?) else {
+        let Some(file) = legacy_file(&rel, base, content) else {
             continue; // already in the vault
         };
         batch.files.push(file);
@@ -172,7 +172,8 @@ fn add_comments(batch: &mut Batch, path: &Path, rel: &str) {
 
 /// "batch-a-secrets" → "Secrets": the letter only numbered the batches.
 fn title(name: &str) -> String {
-    let mut parts: Vec<&str> = name.trim_start_matches("batch-").split('-').collect();
+    let plain = name.strip_prefix("batch-").unwrap_or(name);
+    let mut parts: Vec<&str> = plain.split('-').collect();
     if parts.len() > 1 && parts[0].len() == 1 {
         parts.remove(0);
     }

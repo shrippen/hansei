@@ -54,6 +54,38 @@ fn rejects_what_makes_the_vault_unusable() {
     ));
 }
 
+/// Odd values of one entry are no reason to refuse the whole file.
+#[test]
+fn reads_odd_values_as_defaults() {
+    let config = load(
+        "vault: /n\nstyle: ''\nmax_turns: -1\nmax_batch_files: 7.0\nprovider: a\nproviders:\n  - {name: a, local: , price_in: , model: m}\n  - {name: b, kind: ollama}\n",
+    )
+    .unwrap();
+    assert_eq!(config.style, Style::System);
+    assert_eq!((config.max_turns, config.max_batch_files), (40, 7));
+    assert_eq!(config.providers[0].price_in, 0.0);
+}
+
+/// A provider whose kind is missing or unknown is never taken for Claude: with `local` it
+/// would get notes that must stay on this machine.
+#[test]
+fn an_unknown_kind_stays_unknown() {
+    let config = load(
+        "vault: /n\nprovider: a\nproviders: [{name: a, local: true}, {name: b, kind: ollama}]\n",
+    )
+    .unwrap();
+    let kinds: Vec<_> = config.providers.iter().map(|p| p.kind.clone()).collect();
+    assert_eq!(
+        kinds,
+        [
+            ProviderKind::Other(String::new()),
+            ProviderKind::Other("ollama".to_owned())
+        ]
+    );
+    let saved = serde_norway::to_string(&config).unwrap();
+    assert!(saved.contains("kind: ollama"), "{saved}");
+}
+
 #[test]
 fn saves_what_it_loads() {
     let dir = tempfile::tempdir().unwrap();
@@ -80,7 +112,7 @@ fn saves_what_it_loads() {
 #[test]
 fn the_innermost_folder_wins() {
     let config = load(
-        "vault: /n\ndefault_rules: [agent.md]\nrulebooks:\n  - {folder: IT, files: [IT/Design.md, agent.md]}\n  - {folder: IT/Dienste/, files: [IT/Dienste.md]}\n  - {folder: IT/Leer}\nchecks:\n  required:\n    IT: [Stand]\n    IT/Dienste: [Gerät]\n",
+        "vault: /n\ndefault_rules: [agent.md]\nrulebooks:\n  - {folder: IT, files: [IT/Design.md, agent.md]}\n  - {folder: IT/Dienste/, files: [IT/Dienste.md]}\n  - {folder: IT/Leer}\n  - {folder: IT/Ohne, files: []}\nchecks:\n  required:\n    IT: [Stand]\n    IT/Dienste: [Gerät]\n",
     )
     .unwrap();
     assert_eq!(
@@ -92,6 +124,7 @@ fn the_innermost_folder_wins() {
         ["IT/Design.md", "agent.md"]
     );
     assert_eq!(config.rulebook_files("IT/Leer"), ["agent.md"]);
+    assert!(config.rulebook_files("IT/Ohne").is_empty());
     assert_eq!(config.rulebook_files("ITX"), ["agent.md"]);
     assert_eq!(
         config.rule_files(),

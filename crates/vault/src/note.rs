@@ -80,7 +80,7 @@ pub fn frontmatter(content: &str) -> (Fields, usize) {
     };
     match serde_norway::from_str(&lines[1..close].join("\n")) {
         Ok(Value::Null) => (Fields::new(), close + 1),
-        Ok(Value::Mapping(map)) => (
+        Ok(Value::Mapping(map)) if !map.iter().any(|(key, value)| is_odd(key, value)) => (
             map.into_iter()
                 .map(|(key, value)| (front_string(&key), value))
                 .collect(),
@@ -88,6 +88,16 @@ pub fn frontmatter(content: &str) -> (Fields, usize) {
         ),
         _ => none,
     }
+}
+
+/// Whether a list or block serves as a key, e.g. a template nobody filled in: `x: {{date}}`.
+fn is_odd(key: &Value, value: &Value) -> bool {
+    let nested = match value {
+        Value::Mapping(map) => map.iter().any(|(key, value)| is_odd(key, value)),
+        Value::Sequence(items) => items.iter().any(|item| is_odd(&Value::Null, item)),
+        _ => false,
+    };
+    nested || matches!(key, Value::Mapping(_) | Value::Sequence(_))
 }
 
 fn is_fence(line: &str) -> bool {
