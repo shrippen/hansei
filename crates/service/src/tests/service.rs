@@ -266,6 +266,7 @@ fn running_batch_is_closed() {
     ));
     assert!(is_closed(s.edit_file(&id, NEXTCLOUD, "x").unwrap_err()));
     assert!(is_closed(s.set_version(&id, NEXTCLOUD, 1).unwrap_err()));
+    assert!(is_closed(s.reopen(&id, NEXTCLOUD).expect_err("reopened")));
     assert!(is_closed(s.feedback(comment(&id, "Nochmal")).unwrap_err()));
 
     s.cancel(&id).unwrap();

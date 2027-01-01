@@ -16,10 +16,14 @@ impl Service {
     /// Puts a decided file back into review, undecided; nothing is written yet. It is used
     /// after an undo or to change a skipped file. If you changed the note since, the proposal
     /// moves onto your text; if it no longer fits there, the file stays as it is.
+    /// Not during an AI run: it works on the old text and would propose to remove yours.
     pub(crate) fn reopen_file(&self, id: &str, path: &str) -> Result<FileSummary> {
         let mut store = self.store();
         let now = self.timestamp();
         let batch = store.get_mut(id)?;
+        if self.is_running(id) {
+            return Err(Error::Running);
+        }
         let file = file_mut(batch, path)?;
         if file.status == FileStatus::Applied {
             return Err(self.error("notOpen", &[]));
