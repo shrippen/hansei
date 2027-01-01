@@ -164,13 +164,106 @@ fn finds_the_second_secret() {
     assert_eq!(found(table), ["Elbfeuer-2026!"]);
 }
 
+/// A reference counts only if nothing else follows it.
+#[test]
+fn finds_secrets_behind_references() {
+    for value in [
+        "_ssh_geheim",
+        "*ssh*geheim",
+        "env.Geheim2026!",
+        "env('DB_PASSWORD', 'geheim123')",
+        "$Pa[ss]w0rd",
+        "${DB_PASSWORD:-geheim123}",
+        "${DB_PASSWORD-geheim123}",
+        "${DB_PASSWORD}geheim123",
+        "${{ secrets.DB || 'geheim123' }}",
+    ] {
+        assert_eq!(found(&format!("Passwort: {value}")), [value]);
+    }
+    for value in [
+        "_siehe Vaultwarden_",
+        "_keine_",
+        "*keine*, nur lokal",
+        "__siehe_oben__",
+        "${DB_PASSWORD}",
+        "${DB_PASSWORD:-}",
+        "${DB_PASSWORD:?fehlt noch}",
+        "${DB_USER}:${DB_PASSWORD}",
+        "${{ secrets.DB_PASSWORD }}",
+        "env('DB_PASSWORD', '')",
+        "null",
+    ] {
+        let line = format!("Passwort: {value}");
+        assert!(find(&line).is_empty(), "{line:?}: {:?}", found(&line));
+    }
+}
+
+/// Nothing of a value may stay behind a quote or a hash inside it.
+#[test]
+fn hides_the_whole_value() {
+    for (line, want) in [
+        (r#"Passwort: "abcd"efgh12"#, r#"abcd"efgh12"#),
+        (r#"Passwort: "abcd\"efgh12", neu"#, r#"abcd\"efgh12"#),
+        (r#"Passwort: "abcd # efgh12" # alt"#, "abcd # efgh12"),
+        ("Passwort: abcd #efgh12", "abcd #efgh12"),
+        ("Passwort: abcd1234 # alt", "abcd1234"),
+        ("Passwort: abcd1234 #", "abcd1234"),
+    ] {
+        assert_eq!(found(line), [want], "{line}");
+    }
+}
+
+#[test]
+fn finds_quoted_keys() {
+    for line in [
+        r#"  "password": "geheim123","#,
+        r#"{"user": "nc", "db_password":"geheim123"}"#,
+        "'password' => 'geheim123',",
+        "`API_KEY`: geheim123",
+    ] {
+        assert_eq!(found(line), ["geheim123"], "{line}");
+    }
+    for line in [
+        r#""password": null,"#,
+        r#""token": {"#,
+        r#""token_url": "https://a.b""#,
+        "'password' => env('DB_PASSWORD'),",
+    ] {
+        assert!(find(line).is_empty(), "{line}: {:?}", found(line));
+    }
+}
+
+/// The head of a table names what its columns hold.
+#[test]
+fn finds_secrets_in_a_column() {
+    let text = "| Dienst | Notiz | Passwort |\n|---|---|:---:|\n\
+                | Nextcloud | lokal | geheim123 |\n| Immich | alt | siehe Vaultwarden |\n\
+                | [[Gitea\\|Git]] | neu | `Elbfeuer-2026!` |\n\n| Kein | mehr | Kopf456 |";
+    assert_eq!(found(text), ["geheim123", "Elbfeuer-2026!"]);
+
+    let bare = "> Dienst | Token\n> --- | ---\n> Gitea | geheim123\nEin Satz.";
+    assert_eq!(found(bare), ["geheim123"]);
+
+    let names = "| Dienst | Token-URL |\n|---|---|\n| Gitea | https://a.b/token |";
+    assert!(find(names).is_empty(), "{:?}", found(names));
+
+    let row = "| Passwort | Token | geheim123 |";
+    assert!(!mask(row).contains("geheim123"), "{}", mask(row));
+}
+
 /// One line with very many keys, e.g. a pasted configuration, must not stall the check.
 #[test]
 fn a_long_line_is_quick() {
-    let text = "token_url: a, ".repeat(8_000);
-    let start = std::time::Instant::now();
-    assert!(find(&text).is_empty());
-    assert!(start.elapsed().as_secs() < 10, "{:?}", start.elapsed());
+    for (part, count) in [("token_url: a, ", 8_000), ("Passwort: none, ", 64_000)] {
+        let text = part.repeat(count);
+        let start = std::time::Instant::now();
+        assert!(find(&text).is_empty());
+        assert!(
+            start.elapsed().as_secs() < 10,
+            "{part}: {:?}",
+            start.elapsed()
+        );
+    }
 }
 
 /// A word border is ASCII: an umlaut right before a token must not hide it.
