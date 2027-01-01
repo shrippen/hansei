@@ -29,3 +29,17 @@ fn rows_around_a_key() {
         assert_eq!(shown, [("t2".to_owned(), "t2x".to_owned())], "{rows:?}");
     }
 }
+
+/// The last line of the key is a value of its own and goes on behind it.
+#[test]
+fn rows_below_a_joined_secret() {
+    let key = "private_key: RSA -----BEGIN RSA PRIVATE KEY-----\nMIIEaaa\n\
+               token: MIIEccc -----END RSA PRIVATE KEY----- (old)";
+    let note = format!("# N\n{key}\nt1\nt2\nt3\nPasswort: geheim123");
+    let rows = compared(&note, &note.replace("t2", "t2x"), DEFAULT_LAYOUT);
+    let shown: Vec<String> = rows.iter().map(|row| text(&row.new)).collect();
+    assert_eq!(
+        shown[shown.len() - 4..],
+        ["t1", "t2x", "t3", "Passwort: •••••••••"]
+    );
+}
