@@ -96,6 +96,7 @@ impl Service {
         let has_questions = !outcome.questions.is_empty();
         add_questions(batch, outcome.questions);
 
+        let is_discarded = batch.status == Status::Discarded;
         batch.status = Status::Review;
         if let Some(error) = error {
             batch.error = self.text("failed", &[&error]);
@@ -105,6 +106,9 @@ impl Service {
         } else if batch.files.is_empty() && !has_questions && batch.found.is_empty() {
             batch.status = Status::Failed;
             batch.error = self.text("noProposal", &[]);
+        }
+        if is_discarded {
+            batch.status = Status::Discarded; // thrown away while the AI worked
         }
         self.raise(self.save(&mut store, id));
         self.publish(&Event::batch(id));

@@ -5,6 +5,7 @@ mod andon;
 mod andonnew;
 mod andonstate;
 mod costs;
+mod discard;
 mod fake;
 mod flow;
 mod followup;

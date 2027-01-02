@@ -332,6 +332,7 @@ impl Service {
         let mut store = self.store();
         let batch = store.get_mut(id)?;
         batch.status = Status::Discarded;
+        batch.revising = false; // a start would not reset it: it skips discarded batches
         batch.updated = self.timestamp();
         self.save(&mut store, id)?;
         self.publish(&Event::batch(id));
