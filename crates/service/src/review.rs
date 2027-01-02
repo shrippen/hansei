@@ -109,7 +109,7 @@ impl Service {
     }
 
     /// Whether the vault note changed since the proposal was made.
-    fn is_stale(&self, file: &File) -> bool {
+    pub(crate) fn is_stale(&self, file: &File) -> bool {
         match self.0.vault.read(&file.path) {
             Err(_) => true,
             Ok(None) => file.exists,

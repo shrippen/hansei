@@ -125,6 +125,12 @@ impl File {
         self.exists = exists;
     }
 
+    /// Puts the file on a newer text of the note, for the version that comes next.
+    pub fn move_base(&mut self, base: &str, exists: bool) {
+        self.set_base(base, exists);
+        self.outdated = self.versions.len();
+    }
+
     /// The current version, None before the first one.
     pub fn latest(&self) -> Option<&Version> {
         self.versions.get(self.current)

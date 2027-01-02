@@ -1,6 +1,7 @@
 //! The tests of the service, one file per topic, and what they share: a service beside a test
 //! vault with a scripted AI and keys in memory.
 
+mod again;
 mod andon;
 mod andonnew;
 mod andonstate;

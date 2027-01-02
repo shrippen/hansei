@@ -139,7 +139,8 @@ pub fn revise(env: &Env, batch: &Batch, feedback: &Message) -> Outcome {
     run.finish(&prompt)
 }
 
-/// A note of the batch for the prompt: what is proposed or, once written, the note as it is.
+/// A note of the batch for the prompt: what is proposed and, once written or if you changed
+/// it since, the note as it is.
 fn describe(run: &mut Run, file: &File) -> Result<String, hansei_vault::Error> {
     let (path, status) = (&file.path, file.status.as_str());
     let shown = quoted(path);
@@ -150,20 +151,30 @@ fn describe(run: &mut Run, file: &File) -> Result<String, hansei_vault::Error> {
         ));
     }
 
-    let (mut tag, mut content) = ("proposed_content", file.content().to_owned());
-    if file.status == FileStatus::Applied {
-        // Already in the vault: what comes now builds on the note as it is.
+    let mut texts = String::new();
+    if file.status != FileStatus::Applied {
+        texts = tagged("proposed_content", &run.redactor.redact(file.content()));
+    }
+    if matches!(file.status, FileStatus::Applied | FileStatus::Open) {
         let current = run.env.vault.read(path)?;
         let exists = current.is_some();
-        (tag, content) = ("current_note", current.unwrap_or_default());
-        run.remember(path, &content, exists);
-        run.add_source(path);
+        let current = current.unwrap_or_default();
+        let is_changed = exists != file.exists || current != file.base;
+        if file.status == FileStatus::Applied || is_changed {
+            // What comes now builds on the note as it is.
+            texts += &tagged("current_note", &run.redactor.redact(&current));
+            run.remember(path, &current, exists);
+            run.add_source(path);
+        }
     }
-    let content = run.redactor.redact(&content);
     let decisions = decisions(file, &run.redactor);
     Ok(format!(
-        "<file path={shown} status=\"{status}\">\n<{tag}>\n{content}\n</{tag}>\n<decisions>\n{decisions}</decisions>\n</file>\n"
+        "<file path={shown} status=\"{status}\">\n{texts}<decisions>\n{decisions}</decisions>\n</file>\n"
     ))
+}
+
+fn tagged(tag: &str, text: &str) -> String {
+    format!("<{tag}>\n{text}\n</{tag}>\n")
 }
 
 /// Why a batch must stay on this machine.

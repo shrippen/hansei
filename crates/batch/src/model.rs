@@ -174,6 +174,10 @@ pub struct File {
     pub versions: Vec<Version>,
     /// Index into `versions`.
     pub current: usize,
+    /// How many versions were made for an older text of the note: compared with the present
+    /// one, they would take your own changes back.
+    #[serde(skip_serializing_if = "is_none_yet")]
+    pub outdated: usize,
     pub decisions: BTreeMap<String, Decision>,
     /// Hunk ID → your reason for rejecting.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -324,6 +328,10 @@ pub struct Counts {
 
 fn is_false(value: &bool) -> bool {
     !value
+}
+
+fn is_none_yet(count: &usize) -> bool {
+    *count == 0
 }
 
 fn is_zero(value: &f64) -> bool {

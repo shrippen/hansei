@@ -33,6 +33,11 @@ pub(crate) const CATALOG: &[(&str, &str, &str)] = &[
         "{} changed since the proposal and the change no longer fits. Start a new task for it.",
     ),
     (
+        "outdated",
+        "v{} gehört zu einem älteren Stand der Notiz und würde deine Änderungen zurücknehmen.",
+        "v{} belongs to an older text of the note and would take your changes back.",
+    ),
+    (
         "changedSince",
         "{} wurde nach dem Schreiben geändert, Rückgängig würde das überschreiben.",
         "{} changed after it was written; undo would overwrite that.",

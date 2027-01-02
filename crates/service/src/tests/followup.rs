@@ -1,5 +1,6 @@
 use std::fs;
 use std::sync::atomic::AtomicUsize;
+use std::sync::mpsc;
 
 use hansei_andon::MISSING;
 use hansei_batch::Status;
@@ -202,6 +203,28 @@ fn undo_with_own_text() {
     );
     accept(&s, &id, NEW_NOTE);
     assert_eq!(read(&full), format!("{SECOND}{OWN}"));
+}
+
+/// Undone while the AI works on the written text: what it proposes then stands on the text
+/// before that write, so the taken-back part is offered again.
+#[test]
+fn undo_during_run() {
+    let (s, id, full) = open_answered();
+    accept(&s, &id, NEW_NOTE);
+    let (is_undone, gate) = mpsc::channel::<()>();
+    let gate = Mutex::new(gate);
+    s.brain.swap(move |_, _, call| {
+        propose(call, THIRD, "Restore");
+        locked(&gate).recv_timeout(PATIENCE).unwrap();
+        Ok("ok".into())
+    });
+    s.feedback(comment(&id, "Aus restic")).unwrap();
+    undo_file(&s, &id);
+    is_undone.send(()).unwrap();
+    wait(&s, &id);
+
+    accept(&s, &id, NEW_NOTE);
+    assert_eq!(read(&full), THIRD);
 }
 
 /// Undoing the batch and opening the note again offers everything, open or accepted before.

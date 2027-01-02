@@ -114,7 +114,7 @@ impl Service {
     /// (e.g. only the final newline differs) adds nothing; if a revision drops every change
     /// of a file, the file is skipped, so it never blocks the batch. A written note opens
     /// again for what comes on top of it, e.g. your answer to a question; a rejected one
-    /// stays rejected.
+    /// stays rejected. If you changed an open note since, the proposal stands on your text.
     pub(crate) fn add_proposals(
         &self,
         batch: &mut Batch,
@@ -144,10 +144,15 @@ impl Service {
                 continue;
             };
             if file.status == FileStatus::Applied {
-                file.set_base(base, proposal.exists);
+                file.move_base(base, proposal.exists);
                 file.status = FileStatus::Open;
                 file.decisions.clear();
                 file.reasons.clear();
+            }
+            let is_moved = file.base != *base || file.exists != proposal.exists;
+            if is_moved && file.status == FileStatus::Open && self.is_stale(file) {
+                // Not if the base is what the vault holds: an undo during the run put it there.
+                file.move_base(base, proposal.exists);
             }
             if file.status != FileStatus::Open {
                 continue;

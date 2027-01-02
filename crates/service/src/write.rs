@@ -309,6 +309,9 @@ impl Service {
         if n < 1 || n > file.versions.len() {
             return Err(no_version(n));
         }
+        if n <= file.outdated {
+            return Err(self.error("outdated", &[&n]));
+        }
         file.current = n - 1;
         store.get_mut(id)?.updated = self.timestamp();
         self.saved_file(&mut store, id, path)
