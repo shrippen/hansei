@@ -5,6 +5,7 @@ mod field;
 mod folds;
 mod reasons;
 mod screens;
+mod secrets;
 
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;

@@ -66,6 +66,9 @@ impl Model {
         if view.batch != self.batch_id || view.path != self.path {
             return; // you moved on meanwhile
         }
+        if view.revealed != (self.secrets == Secrets::Revealed) {
+            return; // asked before the last "z"; the answer to that one shows the right text
+        }
         let shown = self.file.as_ref();
         let is_same = shown.is_some_and(|f| f.path == view.path && f.batch == view.batch);
         if !is_same {
