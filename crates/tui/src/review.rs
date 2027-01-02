@@ -294,17 +294,12 @@ impl Model {
         self.load_batch()
     }
 
-    /// Shows the version before, after the first one the last.
+    /// Shows the version before, after the first you can go back to the last.
     fn cycle_version(&self) -> Commands {
         let Some(file) = self.file.as_ref().filter(|f| f.versions.len() >= SECOND) else {
             return Vec::new();
         };
-        let before = file.current.saturating_sub(1);
-        let n = if before == 0 {
-            file.versions.len()
-        } else {
-            before
-        };
+        let n = version_before(file);
         let (id, path) = self.place();
         act(move |api| api.set_version(&id, &path, n))
     }
@@ -378,5 +373,14 @@ impl Model {
         let mut commands = Self::load_batches();
         commands.extend(self.load_batch());
         commands
+    }
+}
+
+/// The version to go back to from the current one.
+pub(super) fn version_before(file: &FileView) -> usize {
+    if file.current > file.oldest {
+        file.current - 1
+    } else {
+        file.versions.len()
     }
 }

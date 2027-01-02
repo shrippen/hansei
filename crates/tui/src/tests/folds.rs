@@ -5,6 +5,7 @@ use hansei_service::{Api, FileView, Layout, Secrets};
 use super::{Tui, alone};
 use crate::diff_view::Drawn;
 use crate::model::Model;
+use crate::review::version_before;
 
 fn text(drawn: &Drawn) -> String {
     let lines = drawn.lines.iter().map(ToString::to_string);
@@ -60,4 +61,16 @@ fn folded_neighbours() {
     model.hunk = 1;
     let drawn = model.draw_file(&file, 80);
     assert_eq!(drawn.lines.len(), 4, "{}", text(&drawn));
+}
+
+/// Going back wraps at the oldest version that still fits the note, not at the first one.
+#[test]
+fn versions_wrap_at_the_oldest() {
+    let mut file = folded_file();
+    file.versions = vec![file.versions[0].clone(); 4];
+    file.oldest = 2;
+    for (current, want) in [(4, 3), (3, 2), (2, 4)] {
+        file.current = current;
+        assert_eq!(version_before(&file), want, "from v{current}");
+    }
 }

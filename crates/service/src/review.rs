@@ -150,6 +150,7 @@ impl Service {
             first: first_hunk(file),
             versions: version_views(file),
             current: file.latest().map_or(0, |version| version.n),
+            oldest: file.outdated + 1,
             content,
             base,
             revealed: secrets == Secrets::Revealed,

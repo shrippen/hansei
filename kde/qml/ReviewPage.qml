@@ -238,7 +238,7 @@ Kirigami.Page {
         if (!file || file.versions.length < 2) {
             return
         }
-        const n = file.current > 1 ? file.current - 1 : file.versions.length
+        const n = file.current > file.oldest ? file.current - 1 : file.versions.length
         store.call("setVersion", { id: store.batchID, path: store.path, n: n }, () => loadFile())
     }
 

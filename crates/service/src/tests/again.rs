@@ -69,7 +69,7 @@ fn the_ai_sees_your_text() {
 #[test]
 fn no_way_back_to_the_old_text() {
     let (s, id, _) = open_changed();
-    ask(&s, &id);
+    assert_eq!(ask(&s, &id).oldest, 2);
     assert!(s.set_version(&id, NEXTCLOUD, 1).is_err(), "v1 is offered");
     s.set_version(&id, NEXTCLOUD, 2).unwrap();
 }

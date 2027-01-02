@@ -229,6 +229,9 @@ pub struct FileView {
     pub versions: Vec<VersionView>,
     /// Number of the version shown.
     pub current: usize,
+    /// Number of the first version you can go back to; those before it were made for an older
+    /// text of the note.
+    pub oldest: usize,
     /// The proposed content, masked unless revealed.
     pub content: String,
     /// The vault content the proposal is based on, masked unless revealed.

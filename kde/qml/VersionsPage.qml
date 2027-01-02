@@ -102,7 +102,7 @@ Kirigami.Page {
                             chipColor: ver.highlighted ? KanteStyle.accentForegroundColor : KanteStyle.positiveTextColor
                         }
                         KanteToolButton {
-                            visible: page.file && ver.modelData.n > 0 && ver.modelData.n !== page.file.current
+                            visible: page.file && ver.modelData.n >= page.file.oldest && ver.modelData.n !== page.file.current
                             text: i18n("Use")
                             icon.name: "checkmark"
                             onClicked: page.store.call("setVersion", { id: page.batchID, path: page.path, n: ver.modelData.n }, () => page.load())
